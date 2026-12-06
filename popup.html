@@ -1,0 +1,52 @@
+<!doctype html>
+<html lang="ru" data-theme="dark">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Silkguard</title>
+  <link rel="stylesheet" href="src/popup.css">
+  <script type="module" src="src/popup.js"></script>
+</head>
+<body>
+  <main class="page">
+    <!-- Hero: ASCII Magic "Camel Caravan Dusk", full width, fades into the page -->
+    <header class="stage theme-dark hero-stage">
+      <div class="art" role="img" aria-label="ASCII-анимация: караван верблюдов идёт по дюне на закате">
+        <pre id="art" aria-hidden="true"></pre>
+      </div>
+      <button type="button" class="power" id="power" aria-pressed="true" aria-label="Защита" title="Включить или выключить защиту"></button>
+      <button class="theme-btn" id="theme" type="button" aria-pressed="false" aria-label="Светлая тема" title="Светлая тема">
+        <svg class="i-sun" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2"/><path d="M12 20v2"/><path d="m4.93 4.93 1.41 1.41"/><path d="m17.66 17.66 1.41 1.41"/><path d="M2 12h2"/><path d="M20 12h2"/><path d="m6.34 17.66-1.41 1.41"/><path d="m19.07 4.93-1.41 1.41"/></svg>
+        <svg class="i-moon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z"/></svg>
+      </button>
+    </header>
+
+    <div class="head">
+      <p class="status" id="status"><i class="badge-dot"></i><span id="status-text">Защита активна</span></p>
+      <p class="sub">Silkguard <span class="pro"><span class="chrome">BETA</span></span></p>
+    </div>
+
+    <div class="stage" id="nav"></div>
+
+    <div id="views">
+      <div class="view" id="view-0" role="tabpanel" aria-labelledby="tab-0">
+        <div class="stage" id="scan"></div>
+        <div class="info">
+          <p class="sub" id="last-scan">Проверка ещё не проводилась</p>
+          <p class="sub"><span id="sig-info"></span><button type="button" class="sig-btn" id="sig-btn"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M21 12a9 9 0 1 1-2.64-6.36"/><path d="M21 3v6h-6"/></svg><span>Обновить</span></button></p>
+          <p class="sr" id="sig-live" role="status" aria-live="polite"></p>
+        </div>
+        <div class="stage" id="stats"></div>
+      </div>
+
+      <div class="view" id="view-1" role="tabpanel" aria-labelledby="tab-1" hidden>
+        <div class="stage" id="shields"></div>
+      </div>
+
+      <div class="view" id="view-2" role="tabpanel" aria-labelledby="tab-2" hidden>
+        <div class="stage" id="tasks"></div>
+      </div>
+    </div>
+  </main>
+</body>
+</html>

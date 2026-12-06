@@ -1,0 +1,27 @@
+{
+  "manifest_version": 3,
+  "name": "Silkguard",
+  "version": "0.2.0",
+  "description": "Антивирусная защита браузера: проверка, щиты, блокировка рекламы и рекомендации.",
+  "action": {
+    "default_title": "Silkguard",
+    "default_popup": "popup.html",
+    "default_icon": {
+      "16": "icons/icon-16.png",
+      "32": "icons/icon-32.png",
+      "48": "icons/icon-48.png",
+      "128": "icons/icon-128.png"
+    }
+  },
+  "icons": {
+    "16": "icons/icon-16.png",
+    "32": "icons/icon-32.png",
+    "48": "icons/icon-48.png",
+    "128": "icons/icon-128.png"
+  },
+  "background": { "service_worker": "background.js" },
+  "declarative_net_request": {
+    "rule_resources": [{ "id": "ads", "enabled": true, "path": "rules/ads.json" }]
+  },
+  "permissions": ["storage", "declarativeNetRequest", "activeTab"]
+}

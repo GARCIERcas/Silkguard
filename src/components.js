@@ -55,8 +55,8 @@ export function segmented(root, { tabs, caption, captionElement: cw, onChange })
   return { select, refresh: () => { if (!first) cw.textContent = caption(cur); } };
 }
 
-/* ---------- Step progress + Loading to success: the scan ---------- */
-export function scanner(root, { steps, idleLabel, doneLabel, onDone, runScan }) {
+/* ---------- Timed progress animation ---------- */
+export function stepProgress(root, { steps, idleLabel, doneLabel }) {
   root.innerHTML =
     `<div class="sp"><div class="sp-track"><span class="sp-bar"></span><div class="sp-dots"></div></div>` +
     `<div class="sp-names"></div><div class="sp-act"></div>` +
@@ -83,30 +83,27 @@ export function scanner(root, { steps, idleLabel, doneLabel, onDone, runScan }) 
   });
   const u = S(0, 160, 22);
 
-  // t = -1: nothing started. t = n - 1: every step finished.
   function setStep(t) {
     // Restart at the first step instead of animating backwards from 100%.
     if (t === 0) u.x = u.v = 0;
-    u.t = Math.max(0, t) / (n - 1);
+    u.t = t / (n - 1);
     dots.forEach((e, i) => {
       if (t === 0) e.f.x = e.f.v = e.c.x = e.c.v = 0;
-      const done = i < t || (t === n - 1 && i === n - 1);
+      const done = i < t || t === n - 1;
       e.f.t = +done;
       e.on.t = +(i === t && !done);
       e.nm.classList.toggle("on", i <= t);
       if (done) after(0.12, () => { e.c.t = e.f.t; }); else e.c.t = 0;
     });
-    if (t >= 0) { dots[t].p.x = 0.7; dots[t].p.v = 6; }
+    dots[t].p.x = 0.7;
+    dots[t].p.v = 6;
   }
 
   loadingButton(root.querySelector(".sp-act"), {
     idleLabel, doneLabel, live,
-    operation: runScan && (() => runScan(setStep)),
     duration: 0.9 * (n - 1) + 0.5,
-    busyText: "Проверка запущена",
-    doneText: "Проверка завершена. " + doneLabel,
-    onStart: () => { setStep(0); if (runScan) return; for (let i = 1; i < n; i++) after(0.9 * i, () => setStep(i)); },
-    onDone,
+    busyText: "Демонстрация запущена",
+    onStart: () => { setStep(0); for (let i = 1; i < n; i++) after(0.9 * i, () => setStep(i)); },
   });
 
   register({
@@ -128,15 +125,12 @@ export function scanner(root, { steps, idleLabel, doneLabel, onDone, runScan }) 
       });
     },
   });
-  return { setStep };
 }
 
-/* ---------- Loading to success: fixed-size button with progress and verdict ---------- */
-export function loadingButton(root, { idleLabel, doneLabel, duration, operation, busyText, doneText, live, onStart = () => {}, onDone = () => {} }) {
+function loadingButton(root, { idleLabel, doneLabel, duration, busyText, live, onStart }) {
   root.insertAdjacentHTML("beforeend",
     `<button type="button" class="ls"><span class="ls-txt"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 8V5q0-2 2-2h3m8 0h3q2 0 2 2v3m0 8v3q0 2-2 2h-3m-8 0H5q-2 0-2-2v-3M3 12h18"/></svg>${idleLabel}</span><span class="ls-spin" aria-hidden="true"></span>` +
     `<span class="ls-done" aria-hidden="true">${CHECK}<b>${doneLabel}</b></span></button>`);
-  if (!live) { root.insertAdjacentHTML("beforeend", `<p class="sr" role="status" aria-live="polite"></p>`); live = root.lastElementChild; }
   const btn = root.querySelector(".ls"), txt = btn.querySelector(".ls-txt");
   const spin = btn.querySelector(".ls-spin"), done = btn.querySelector(".ls-done"), tick = done.querySelector("path");
   tick.style.strokeDasharray = 22;
@@ -151,27 +145,19 @@ export function loadingButton(root, { idleLabel, doneLabel, duration, operation,
     live.textContent = busyText;
     tx.t = 0; sp.t = 1;
     onStart();
-    const finish = (result) => {
-      if (result) {
-        done.querySelector("b").textContent = result.label;
-        done.querySelector("svg").style.display = result.warning ? "none" : "";
-        done.style.color = result.warning ? "var(--on-inverse)" : "";
-      }
+    after(duration, () => {
       state = "done";
       btn.removeAttribute("aria-busy");
-      sp.t = 0; gr.t = result?.warning ? 0 : 1; dn.t = 1;
+      sp.t = 0; gr.t = 1; dn.t = 1;
       after(0.15, () => { tk.t = 1; });
-      live.textContent = result?.label || doneText;
-      onDone();
+      live.textContent = doneLabel;
       after(2.4, () => {
         state = "idle";
         btn.removeAttribute("aria-disabled");
         dn.t = 0; gr.t = 0; tk.t = 0;
         after(0.12, () => { tx.t = 1; });
       });
-    };
-    if (operation) operation().then(finish, () => finish({ label: "Ошибка", warning: true }));
-    else after(duration, finish);
+    });
   }
   btn.addEventListener("click", run);
 
@@ -192,7 +178,6 @@ export function loadingButton(root, { idleLabel, doneLabel, duration, operation,
       tick.style.strokeDashoffset = (22 * (1 - clamp(tk.x, 0, 1))).toFixed(2);
     },
   });
-  return { btn };
 }
 
 /* ---------- Toggle switch: the knob stretches as it travels ---------- */

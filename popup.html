@@ -15,11 +15,11 @@
         <pre id="art" aria-hidden="true"></pre>
       </div>
       <p class="brand">Silkguard <span>0.9.1</span></p>
-      <button type="button" class="power" id="power" aria-pressed="true" aria-label="Защита" title="Включить или выключить защиту"></button>
+      <button type="button" class="power" id="power" aria-pressed="true" aria-label="Питание" title="Включить или выключить демо"></button>
     </header>
 
     <div class="head">
-      <p class="status" id="status" role="status"><i class="badge-dot"></i><span id="status-text"></span></p>
+      <p class="status" role="status"><i class="badge-dot"></i><span id="status-text"></span></p>
       <p class="sg-cap"><span class="sg-cw" id="caption"></span></p>
     </div>
 
@@ -29,50 +29,27 @@
       <div class="view" id="view-0" role="tabpanel" aria-labelledby="tab-0">
         <div class="current-site">
           <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><ellipse cx="12" cy="12" rx="4" ry="9"/><path d="M3 12h18"/></svg>
-          <p id="site-name" dir="auto">Активная вкладка</p>
-          <button type="button" id="site-link" hidden aria-controls="site-log">Блокировки<svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="m9 6 6 6-6 6"/></svg></button>
+          <p id="site-name" dir="auto">example.com</p>
+          <button type="button" id="site-link" aria-controls="site-log">Блокировки<svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="m9 6 6 6-6 6"/></svg></button>
         </div>
-        <div class="stage" id="scan"></div>
-        <div id="report" role="status" hidden></div>
-        <p id="last-scan"></p>
-        <p id="file-result" role="status" hidden></p>
+        <div class="stage" id="progress"></div>
+        <p class="demo-note">Демонстрация без проверки сайта и файлов</p>
         <div class="info">
-          <details id="sources">
-            <summary>
-              <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><ellipse cx="12" cy="5.5" rx="8" ry="3.5"/><path d="M4 5.5v13c0 4.7 16 4.7 16 0v-13M4 12c0 4.7 16 4.7 16 0"/></svg>
-              <span><b>Базы защиты</b><span id="sig-info"></span></span>
-            </summary>
-            <p id="build"></p>
-            <ul id="feeds"></ul>
-          </details>
-          <button type="button" class="sig-btn" id="sig-btn" aria-label="Обновить базы защиты"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M21 12a9 9 0 1 1-2.64-6.36"/><path d="M21 3v6h-6"/></svg><span>Обновить</span></button>
-          <p id="sig-live" role="status" aria-live="polite"></p>
+          <div><b>Щиты</b><p id="shield-count"></p></div>
+          <button type="button" id="settings-link">Настроить</button>
         </div>
       </div>
 
       <div class="view" id="view-1" role="tabpanel" aria-labelledby="tab-1" hidden>
         <section id="site-log" class="log">
-          <div class="log-top"><h2>На этом сайте</h2><p id="site-host" dir="ltr"></p></div>
-          <p id="site-empty">Откройте веб-сайт, чтобы увидеть блокировки.</p>
-          <ol id="site-items"></ol>
-          <button type="button" id="site-more" aria-expanded="false" aria-controls="site-items" hidden></button>
-          <p id="site-note" hidden></p>
+          <div class="log-top"><h2>На этом сайте</h2><p id="site-host">example.com</p></div>
+          <p id="site-empty">Журнал пуст. В деморежиме запросы не отслеживаются и не блокируются.</p>
         </section>
       </div>
 
       <div class="view" id="view-2" role="tabpanel" aria-labelledby="tab-2" hidden>
         <div class="stage" id="shields"></div>
-        <p id="file-mode"></p>
-        <details id="setup">
-          <summary>Как подключить антивирус Windows</summary>
-          <p id="native-status">Для проверки содержимого файлов подключите локальный модуль.</p>
-          <p>Нужен антивирус с AMSI. Выберите одну команду PowerShell. Чтобы оставить только уведомления, уберите параметр <b>--quarantine</b>.</p>
-          <p>Готовый установщик запускайте из папки с файлом .exe.</p>
-          <code id="command"></code>
-          <p>Для сборки из исходников установите Rust с Cargo и выполните команду в папке расширения.</p>
-          <code id="build-command"></code>
-          <p>Перезапустите Chrome. В меню значка Silkguard включите «Проверять содержимое загрузок» и разрешите связь с модулем. Подробнее в native/README.md.</p>
-        </details>
+        <p class="note">Переключатели меняют только состояние интерфейса.</p>
       </div>
     </div>
   </main>

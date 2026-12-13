@@ -1,7 +1,14 @@
 //! Synchronous feed and download checks. All offsets are bounded by the input buffer.
-#![no_std]
-#[panic_handler]
-fn panic(_: &core::panic::PanicInfo) -> ! { core::arch::wasm32::unreachable() }
+mod feeds;
+mod impersonation;
+mod policy;
+
+fn output(data:&[u8])->usize {
+    if data.len()>LIMIT{return 0;}
+    // Callers finish reading the scratch area before returning owned output.
+    unsafe { core::ptr::copy_nonoverlapping(data.as_ptr(),input(),data.len()); }
+    data.len()
+}
 
 const LIMIT: usize = 4_500_000;
 static mut INPUT: [u8; LIMIT] = [0; LIMIT];
@@ -62,39 +69,6 @@ fn ad_line(line: &[u8]) -> &[u8] {
         return body;
     }
     &[]
-}
-
-// Output always fits: at most one shortened record per input line.
-// Return output length in the low word and candidate count in the high word.
-#[no_mangle]
-pub extern "C" fn parse(len: usize, ads: bool) -> u64 {
-    if len > LIMIT { return 0; }
-    let data = unsafe { core::slice::from_raw_parts_mut(input(), len) };
-    let (mut start, mut out, mut count) = (0, 0, 0u64);
-    while start < len {
-        let end = start + data[start..].iter().position(|c| *c == b'\n').unwrap_or(len-start);
-        let line = &data[start..end];
-        let entry = if ads { ad_line(line) } else { plain(line) };
-        if !entry.is_empty() {
-            count += 1;
-            let path = ads && (entry.starts_with(b"@@||") || entry.starts_with(b"||"));
-            if path || domain(entry) {
-                let offset = entry.as_ptr() as usize - data.as_ptr() as usize;
-                let n = entry.len();
-                if out > 0 { data[out] = b'\n'; out += 1; }
-                data.copy_within(offset..offset+n, out);
-                if !path { data[out..out+n].make_ascii_lowercase(); }
-                out += n;
-            }
-        }
-        start = end + 1;
-    }
-    (count << 32) | out as u64
-}
-
-#[no_mangle]
-pub extern "C" fn acceptable(unique: u32, candidates: u32) -> bool {
-    (100..=220000).contains(&unique) && unique as u64 * 5 >= candidates as u64 * 4
 }
 
 #[no_mangle]

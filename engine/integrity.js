@@ -1,6 +1,8 @@
+import { filters, write } from "./worker-wasm.js";
+
 // Chrome may reorder domains and resource types. Compare the entire condition,
 // including unexpected exclusions, without serializing the multi-MB rule set.
-function matches(expected, actual) {
+function matches(expected, actual, script = false) {
   if (!actual) return false;
   for (const [key, value] of Object.entries(expected)) {
     const stored = actual[key];
@@ -10,8 +12,12 @@ function matches(expected, actual) {
     }
     if (!Array.isArray(stored) || stored.length !== value.length) return false;
     if (value.every((entry, i) => entry === stored[i])) continue;
-    const remaining = new Set(stored);
-    if (!value.every(entry => remaining.delete(entry))) return false;
+    if ([...value, ...stored].some(s => typeof s !== "string" || s.includes("\0"))) return false;
+    const left = value.join("\0"), right = stored.join("\0");
+    if (left.length !== right.length) return false;
+    const split = write(left);
+    const size = split + write(right, split);
+    if (!filters.same_entries(size, split, script && key === "js")) return false;
   }
   return true;
 }
@@ -34,6 +40,5 @@ export function ruleChanges(expected, installed) {
 }
 
 export function scriptMatches(script, installed) {
-  return matches(script, installed) && !installed.excludeMatches?.length &&
-    (!script.js || script.js.every((path, i) => path === installed.js[i]));
+  return matches(script, installed, true) && !installed.excludeMatches?.length;
 }

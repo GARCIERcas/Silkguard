@@ -50,7 +50,7 @@ async function hosts() {
 const privacyScript = {
   id: "silkguard-privacy",
   matches: ["https://*/*", "http://*/*"],
-  js: ["engine/privacy.js"],
+  js: ["engine/privacy.wasm.js"],
   world: "MAIN",
   runAt: "document_start",
   allFrames: true,
@@ -70,10 +70,10 @@ const cosmeticScript = {
 async function syncScripts(config) {
   const scripts = [[privacyScript, "tracking"], [cosmeticScript, "ads"],
     [{ ...privacyScript, id: "silkguard-forms", world: "ISOLATED",
-      js: ["engine/forms.js", "engine/verification.js"] }, "phishing"],
+      js: ["engine/classifier.wasm.js", "engine/forms.js", "engine/verification.js"] }, "phishing"],
     [{ ...privacyScript, id: "silkguard-code", world: "ISOLATED",
-      js: ["engine/classifier.js", "engine/watch.js"], allFrames: false }, "web"],
-    [{ ...privacyScript, id: "silkguard-insert", js: ["engine/code.js"] }, "web"]];
+      js: ["engine/classifier.wasm.js", "engine/watch.js"], allFrames: false }, "web"],
+    [{ ...privacyScript, id: "silkguard-insert", js: ["engine/code.wasm.js"] }, "web"]];
   const registered = await chrome.scripting.getRegisteredContentScripts();
   const add = [], remove = [], update = [];
   for (const [script, shield] of scripts) {

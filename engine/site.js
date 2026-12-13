@@ -1,7 +1,7 @@
 // Manual inspection in the extension's isolated world. Only counters, risk keys
 // and hostnames leave this document. Do not execute code or read input values.
 (() => {
-  const { classify, scriptType } = globalThis.silkguardCode;
+  const { classify, scriptType, wasm: page } = globalThis.silkguardCode;
   const secret = /(?:password|current-password|one-time-code|cc-number|cc-csc)/i;
   const flags = ["encoded", "mining", "capture", "clickfix", "keyCapture", "wallet"];
   const get = (node, name) => Element.prototype.getAttribute.call(node, name);
@@ -68,8 +68,11 @@
         if (!sensitive) continue;
         try {
           const to = new URL(action, document.baseURI);
-          if (to.protocol !== "https:" || location.protocol === "http:") risks.add("insecureForm");
-          if (to.origin !== location.origin) risks.add("externalForm");
+          const https = to.protocol === "https:", httpPage = location.protocol === "http:";
+          const external = to.origin !== location.origin;
+          const flags = page?.form_risks(https, httpPage, external);
+          if (page ? flags & 1 : !https || httpPage) risks.add("insecureForm");
+          if (page ? flags & 2 : external) risks.add("externalForm");
         } catch { risks.add("insecureForm"); }
       }
     }

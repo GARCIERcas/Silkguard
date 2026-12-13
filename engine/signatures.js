@@ -1,4 +1,5 @@
-import filters, { instantiate } from "./filters.wasm.js";
+import { filters, write, readText } from "./worker-wasm.js";
+import { instantiate } from "./filters.wasm.js";
 import { impersonatesLogin, loginRules } from "./impersonation.js";
 
 export const sources = {
@@ -63,13 +64,7 @@ export const miners = [
 ];
 
 // Accept domain data only. Never interpret downloaded filter expressions or code.
-const input = new Uint8Array(filters.memory.buffer, filters.input(), filters.capacity());
 const encoder = new TextEncoder(), decoder = new TextDecoder();
-function write(value) {
-  const { written, read } = encoder.encodeInto(value, input);
-  if (read !== value.length) throw new RangeError("Oversized feed");
-  return written;
-}
 export function feedSize(value) {
   return filters.row_count(write(value));
 }
@@ -82,42 +77,16 @@ const protectedHosts = [
   "jsdelivr.net", "unpkg.com", "githubusercontent.com", "gitlab.io", "storage.googleapis.com",
   "com.br", "co.in", "co.jp", "org.uk", "co.nz", "co.za",
 ];
-const titles = { ads: "EasyList", tracking: "EasyPrivacy", regional: "RU, UA, UZ, KZ" };
-const MAX_BYTES = 4_500_000;
+if (!filters.set_protected(write(protectedHosts.join("\n")))) throw new Error("Cannot initialize protected domains");
+const formats = { ads: 1, tracking: 2, regional: 3 };
+const MAX_BYTES = filters.capacity();
 
-// Rust parses plain hosts and the supported EasyList syntax in place.
-// Resolve exceptions and deduplicate strings before handing them to Chrome.
 export function parseFeed(text, key) {
-  const ads = Object.hasOwn(titles, key);
-  if (ads) {
-    text = text.replaceAll("\r", "");
-    if (!text.startsWith("[Adblock Plus ") || !text.includes("! Title: " + titles[key] + "\n")) {
-      throw new Error("Unrecognized filter list");
-    }
-  }
-  const result = filters.parse(write(text), ads);
-  const records = decoder.decode(input.subarray(0, Number(result & 0xffffffffn)));
-  const exceptions = new Set(), hosts = new Set(), paths = [];
-  let candidates = Number(result >> 32n);
-  const protectedHost = host => protectedHosts.some(h => h === host || h.endsWith("." + host));
-  for (const entry of records.split("\n")) {
-    if (ads && entry.startsWith("@@||")) {
-      let host = entry.slice(4).toLowerCase();
-      while (host.includes(".")) {
-        exceptions.add(host);
-        host = host.slice(host.indexOf(".") + 1);
-      }
-      candidates--;
-    } else if (ads && entry.startsWith("||")) {
-      paths.push([entry.slice(2, entry.indexOf("/")).toLowerCase(), entry]);
-      candidates--;
-    } else if (entry && !protectedHost(entry)) hosts.add(entry);
-  }
-  for (const host of exceptions) if (hosts.delete(host)) candidates--;
-  if (!filters.acceptable(hosts.size, candidates)) throw new Error("Invalid domain list");
-  const accepted = paths.filter(([host]) => !exceptions.has(host) && !protectedHost(host))
-    .slice(0, 750).map(([, pattern]) => pattern);
-  return [...hosts, ...new Set(accepted)].join("\n");
+  const format = Object.hasOwn(formats, key) ? formats[key] : 0;
+  const length = filters.parse(write(format ? text.replaceAll("\r", "") : text), format);
+  if (length === -2) throw new Error("Unrecognized filter list");
+  if (length <= 0) throw new Error("Invalid domain list");
+  return readText(length);
 }
 
 export async function fetchFeed(url, key) {
@@ -133,8 +102,7 @@ export async function fetchFeed(url, key) {
 // A much smaller list of long domains can otherwise replace a working feed.
 export function truncatedFeed(next, previous) {
   if (!previous) return false;
-  if (next.length * 2 < previous.length) return true;
-  return feedSize(next) * 2 < feedSize(previous);
+  return !!filters.truncated(next.length, previous.length, feedSize(next), feedSize(previous));
 }
 
 async function readFeed(url, key) {
@@ -189,21 +157,22 @@ export function buildRules(settings, feeds) {
   }
   for (const [key, base] of Object.entries(ruleBases)) {
     if (!enabled(settings, shieldFor(key)) || !feeds[key]) continue;
-    const hosts = [];
-    let pathId = pathBases[key];
-    for (const entry of feeds[key].split("\n")) {
-      if (pathId && entry.startsWith("||")) {
-        block(pathId++, { urlFilter: entry, domainType: "thirdParty" });
-      } else if (entry) hosts.push(entry);
-    }
-    for (let i = 0; i < hosts.length; i += 2000) {
-      const requestDomains = hosts.slice(i, i + 2000);
-      if (Object.hasOwn(titles, key)) {
-        block(base + i / 2000, { requestDomains, domainType: "thirdParty" });
+    const length = write(feeds[key]);
+    const ads = Object.hasOwn(formats, key);
+    if (!filters.batches(length, ads)) throw new Error("Invalid stored feed: " + key);
+    let pathId = pathBases[key], id = base;
+    for (const group of readText(length).split("\0")) {
+      if (ads && group.startsWith("||")) {
+        block(pathId++, { urlFilter: group, domainType: "thirdParty" });
+        continue;
+      }
+      const requestDomains = group.split("\n");
+      if (ads) {
+        block(id++, { requestDomains, domainType: "thirdParty" });
         continue;
       }
       // Only security lists can block top-level navigation.
-      block(base + i / 2000, {
+      block(id++, {
         requestDomains,
         resourceTypes: [
           "main_frame", "sub_frame", "stylesheet", "script", "image", "font", "object",

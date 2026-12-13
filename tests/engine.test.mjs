@@ -13,6 +13,22 @@ test("hosts and domains lists are normalized and filtered", () => {
   assert.throws(() => parseFeed("one.test\n".repeat(1000)));
 });
 
+test("filter exceptions apply across batches and preserve literal path case", () => {
+  const rows = [
+    "[Adblock Plus 2.0]", "! Title: EasyList", ...domains.map(h => "||" + h + "^"),
+    "||BAD2.test^", "||GOOGLE.com/keep.js", "||BAD1.test/skip.js", "||cdn.test/Logo.js^",
+    "||cdn.test/Logo.js^", "@@||sub.Bad1.test/path", "@@||BAD1.test^",
+  ];
+  const ads = parseFeed(rows.join("\r\n"), "ads");
+  const expected = domains.filter(h => h !== "bad1.test");
+  assert.deepEqual(ads.split("\n"), [...expected, "||cdn.test/Logo.js^"]);
+  const rules = buildRules({}, { ads }).filter(r => r.id >= 2000);
+  assert.deepEqual(rules.map(r => r.id), [2000, 2001, 6000]);
+  assert.deepEqual(rules.slice(0, 2).flatMap(r => r.condition.requestDomains), expected);
+  assert.equal(rules[2].condition.urlFilter, "||cdn.test/Logo.js^");
+  assert.throws(() => buildRules({}, { ads: "good.test\n||cdn.test/*" }), /Invalid stored feed/);
+});
+
 test("reject HTTP failures and oversized feeds", async t => {
   t.mock.method(globalThis, "fetch", async () => new Response(feeds.web, { status: 403 }));
   await assert.rejects(fetchFeed(""), /403/);

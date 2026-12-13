@@ -1,6 +1,7 @@
+import { filters, scratch } from "./worker-wasm.js";
 import { enabled, listedHost, miners } from "./signatures.js";
 import { impersonatesLogin } from "./impersonation.js";
-import { category } from "./stats.js";
+export { networkSummary } from "./stats.js";
 
 const miningHosts = new Set(miners);
 
@@ -23,21 +24,14 @@ export function inspectSources(report, index) {
 }
 
 export function journal(current, events, now = Date.now()) {
-  // Bound both the retention period and the storage budget. Never keep paths.
-  return [...events, ...current].filter(item => item.at >= now - 7 * 86400000)
-    .sort((a, b) => b.at - a.at).slice(0, 100);
-}
-
-export function networkSummary(matches, cursor) {
-  const groups = new Map();
-  for (const { rule, timeStamp } of matches) {
-    if (timeStamp <= cursor) continue;
-    const type = category(rule);
-    // Security events are recorded separately with the blocked hostname.
-    if (!["ads", "tracking"].includes(type)) continue;
-    if ((groups.get(type)?.at || 0) < timeStamp) groups.set(type, { type, at: timeStamp });
-  }
-  return [...groups.values()];
+  const items = [...events, ...current];
+  const buffer = scratch();
+  const times = new DataView(buffer.buffer, buffer.byteOffset, buffer.length);
+  items.forEach((item, i) => times.setFloat64(i * 8, item.at, true));
+  const count = filters.journal(items.length, now);
+  const out = scratch();
+  const ids = new DataView(out.buffer, out.byteOffset, count * 4);
+  return Array.from({ length: count }, (_, i) => items[ids.getUint32(i * 4, true)]);
 }
 
 export function listenForRisks(settings, getIndex, log, report) {

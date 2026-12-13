@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { buildRules, unsafeUrl, unsafeDownload, displayFilename, truncatedFeed } from "../engine/signatures.js";
-import { ruleChanges } from "../engine/integrity.js";
+import { ruleChanges, scriptMatches } from "../engine/integrity.js";
 import { category } from "../engine/stats.js";
 
 test("feed shrinkage is checked by entry count and size independently", () => {
@@ -65,6 +65,16 @@ test("disguised files, sanitized notification names and additional Chrome verdic
     assert.ok(unsafeDownload({ danger }, hosts));
   }
   assert.equal(displayFilename("C:\\folder\\report\u202efdp.exe\n"), "reportfdp.exe");
+});
+
+test("script reconciliation preserves load order and rejects new exclusions", () => {
+  const spec = { js: ["first.js", "other.js"], matches: ["https://*/*", "http://*/*"] };
+  const stored = structuredClone(spec);
+  stored.matches.reverse();
+  assert.ok(scriptMatches(spec, stored));
+  assert.ok(!scriptMatches(spec, { ...stored, excludeMatches: ["https://example.test/*"] }));
+  assert.ok(!scriptMatches(spec, { ...stored, js: [...spec.js].reverse() }));
+  assert.ok(!scriptMatches(spec, { ...stored, js: ["first.js", "first.js"] }));
 });
 
 test("rule reconciliation replaces only changed rules and removes obsolete ones", () => {

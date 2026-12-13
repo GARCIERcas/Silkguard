@@ -24,12 +24,15 @@ def run():
         origin = "chrome-extension://" + "a" * 32 + "/"
         config = dict(origin=origin, directory=str(downloads.resolve()), scanner=scanner, database=str(db))
         (root / "config.json").write_text(json.dumps(config), encoding="utf-8")
-        script = root / "host.py"
-        shutil.copyfile(Path(__file__).resolve().parents[1] / "native/host.py", script)
+        suffix = ".exe" if sys.platform == "win32" else ""
+        script = root / ("silkguard-host" + suffix)
+        binary = Path(sys.argv[1]) if len(sys.argv) > 1 else (
+            Path(__file__).resolve().parents[1] / "native/target/release" / ("silkguard-scanner" + suffix))
+        shutil.copy(binary, script)
 
         def send(message, caller=origin):
             body = json.dumps(message).encode()
-            response = subprocess.run([sys.executable, "-I", str(script), caller],
+            response = subprocess.run([str(script), caller],
                                       input=struct.pack("=I", len(body)) + body,
                                       stdout=subprocess.PIPE, check=True, timeout=30).stdout
             if not response:

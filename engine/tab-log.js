@@ -2,7 +2,6 @@ import metrics from "./metrics.wasm.js";
 import { categories, ruleCategory } from "./stats.js";
 
 export const tabLogKey = id => "site:" + id;
-const MAX_GROUPS = 80;
 const MAX_BATCH = 160;
 
 function hostOf(raw) {
@@ -34,13 +33,13 @@ export function mergeBlocks(previous, batch) {
   events.forEach(({ host, resource, kind }, i) => {
     metrics.add_row(intern(hosts, host), kind, intern(types, resource), i);
   });
-  const n = Math.min(metrics.row_count(), MAX_GROUPS);
+  const n = metrics.row_count();
   const packed = new Uint32Array(metrics.memory.buffer, metrics.sorted_rows(), n * 4);
   const rows = [];
   for (let i = 0; i < n; i++) {
     rows.push(events[packed[4*i + 3]]);
   }
-  return { rows, truncated: previous?.truncated || metrics.row_count() > MAX_GROUPS };
+  return { rows, truncated: previous?.truncated || !!metrics.truncated() };
 }
 
 export function listenForTabBlocks(schedule, report, recordForm) {

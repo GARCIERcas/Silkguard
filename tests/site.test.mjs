@@ -7,16 +7,53 @@ import { downloadRisk } from "../engine/signatures.js";
 
 const read = file => readFileSync(new URL("../engine/" + file + ".js", import.meta.url), "utf8").replaceAll("\r", "");
 
-test("isolated and page-world classifiers stay identical and avoid single-token alarms", () => {
-  const isolated = read("classifier");
-  const rules = isolated.slice(isolated.indexOf("  const scriptType"), isolated.indexOf("  globalThis.silkguardCode"));
-  assert.ok(rules.length > 500 && read("code").includes(rules));
-  const context = {};
-  runInNewContext(isolated, context);
-  const { classify } = context.silkguardCode;
-  assert.equal(classify("if(false) CoinHive.Anonymous('fixture').start()"), "mining");
-  for (const text of ["password", "clipboard.writeText", "CoinHive", "app.start()", "window.fetch()"]) {
-    assert.equal(classify(text), "");
+function classifier(allowWasm) {
+  const scope = { atob, TextEncoder };
+  if (!allowWasm) scope.WebAssembly = undefined;
+  runInNewContext(read("classifier.wasm"), scope);
+  assert.equal(!!scope.silkguardCode.wasm, allowWasm);
+  return scope.silkguardCode;
+}
+
+test("isolated WASM and CSP fallback agree on combined signals and benign fragments", () => {
+  const rust = classifier(true), fallback = classifier(false);
+  for (const [text, verdict] of [
+    ["if(false) CoinHive.Anonymous('fixture').start()", "mining"],
+    ["CoinImp . Client ( ).start ( )", "mining"],
+    ["captcha clipboard . writeText ( ) PowerShell.exe", "clickfix"],
+    ["НЕ РОБОТ clipboard.writeText( ) wscript", "clickfix"],
+    ["password.value fetch( ) api.telegram.org/bot", "capture"],
+    ["cc-number.value sendBeacon( ) discord.com/api/webhooks/", "capture"],
+    ["eval( window.atob ( ))", "encoded"],
+    ["password", ""], ["clipboard.writeText", ""], ["CoinHive", ""],
+    ["app.start()", ""], ["window.fetch()", ""], ["fooCoinHive.Client().start()", ""],
+    ["password.value fetch( ) example.test", ""], ["eval(atobx())", ""],
+  ]) {
+    assert.equal(rust.classify(text), verdict, text);
+    assert.equal(fallback.classify(text), verdict, text);
+  }
+  assert.equal(rust.wasm.classify(rust.wasm.capacity() + 1), 0);
+  assert.equal(rust.analyze("вы — человек", "challenge"), 1);
+  assert.equal(rust.analyze("verify that you are a human", "challenge"), 1);
+  assert.equal(rust.analyze("verify you're human", "challenge"), 1);
+  assert.equal(rust.analyze("verify you human", "challenge"), 0);
+  assert.equal(rust.analyze("ordinary page", "challenge"), 0);
+  assert.equal(rust.wasm.form(true, false, true, false, false, true, false), 8);
+  assert.equal(rust.wasm.form(false, true, true, false, true, true, true), 6);
+  assert.equal(rust.wasm.form_risks(false, false, true), 3);
+});
+
+test("MAIN uses the shared classifier without exposing a global, even under restrictive CSP", () => {
+  for (const allow of [true, false]) {
+    class Node { appendChild(child) { return child; } }
+    class HTMLScriptElement {}
+    const scope = { HTMLScriptElement, Node, Element: class {}, TextEncoder, atob };
+    if (!allow) scope.WebAssembly = undefined;
+    runInNewContext(read("code.wasm"), scope);
+    assert.equal(scope.silkguardCode, undefined);
+    const script = Object.assign(new HTMLScriptElement(), { type: "", textContent: "CoinImp.Client().start()" });
+    new Node().appendChild(script);
+    assert.equal(script.type, "application/x-silkguard-blocked");
   }
 });
 

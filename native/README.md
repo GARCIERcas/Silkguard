@@ -1,6 +1,14 @@
 # Локальная проверка загрузок
 
-Модуль запускается через Chrome Native Messaging в текущей учётной записи. Нужен Python 3.10+ и один из двух вариантов антивирусной проверки. На Windows 10/11 доступен [AMSI](https://learn.microsoft.com/en-us/windows/win32/api/amsi/nf-amsi-amsiscanbuffer) с активным системным поставщиком антивируса. На Windows, Linux и macOS можно использовать [ClamAV](https://docs.clamav.net/) и обновлять его базы через FreshClam. Установщик не скачивает программы и не меняет настройки антивируса.
+Модуль запускается через Chrome Native Messaging в текущей учётной записи. Сканер и установщик собраны в одном исполняемом файле на Rust. Для проверки выберите один из двух вариантов. На Windows 10/11 доступен [AMSI](https://learn.microsoft.com/en-us/windows/win32/api/amsi/nf-amsi-amsiscanbuffer) с активным системным поставщиком антивируса. На Windows, Linux и macOS можно использовать [ClamAV](https://docs.clamav.net/) и обновлять его базы через FreshClam. Установщик не скачивает программы и не меняет настройки антивируса.
+
+## Установка и обновление
+
+Если есть готовый `silkguard-scanner.exe` для Windows, откройте PowerShell в папке с ним. В командах ниже замените `cargo run --release --locked --manifest-path native/Cargo.toml --` на `.\silkguard-scanner.exe`. Например, `.\silkguard-scanner.exe ID --amsi --quarantine`. Компилятор и Python для запуска не нужны.
+
+Для сборки из исходников нужны Rust 1.89+ и Cargo. Команды ниже собирают и сразу запускают установщик. Для одной только сборки выполните `cargo build --release --locked --manifest-path native/Cargo.toml`. Готовый файл появится в `native/target/release/`.
+
+При переходе со старого модуля на Python закройте Chrome после копирования ID и заново выполните установку с нужными параметрами. Это обновит регистрацию и конфигурацию. Ранее помещённые в карантин файлы останутся на месте.
 
 ## Подключение
 
@@ -14,22 +22,22 @@
 Откройте «Щиты» для команды с ID текущей установки. Чтобы использовать системный антивирус с карантином в стандартной папке загрузок, выполните из папки расширения следующую команду.
 
 ```powershell
-py -3 native/install.py ID --amsi --quarantine
+cargo run --release --locked --manifest-path native/Cargo.toml -- ID --amsi --quarantine
 ```
 
 Для режима с уведомлениями без перемещения файлов уберите `--quarantine`. Если загрузки сохраняются в другом каталоге, укажите его через `--downloads`. Для ClamAV команда выглядит так.
 
 ```powershell
-py -3 native/install.py ID --downloads "$HOME\Downloads" --scanner "C:\Program Files\ClamAV\clamscan.exe"
+cargo run --release --locked --manifest-path native/Cargo.toml -- ID --downloads "$HOME\Downloads" --scanner "C:\Program Files\ClamAV\clamscan.exe"
 ```
 
 ### Linux или macOS
 
 ```sh
-python3 native/install.py ID --downloads "$HOME/Downloads"
+cargo run --release --locked --manifest-path native/Cargo.toml -- ID --downloads "$HOME/Downloads"
 ```
 
-По умолчанию используется Google Chrome. Для Chromium добавьте `--chromium`. Для другой папки баз добавьте `--database` с путём к каталогу баз ClamAV. Файл регистрации и копия модуля создаются для одного ID в текущей учётной записи. На macOS для чтения папки Downloads может потребоваться разрешение ОС. В тестовой среде проверена ветка Linux.
+По умолчанию используется Google Chrome. Для Chromium добавьте `--chromium`. Для другой папки баз добавьте `--database` с путём к каталогу баз ClamAV. Файл регистрации и копия модуля создаются для одного ID в текущей учётной записи. На macOS для чтения папки Downloads может потребоваться разрешение ОС.
 
 ## Карантин
 

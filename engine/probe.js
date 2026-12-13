@@ -1,3 +1,4 @@
+import { filters, scratch } from "./worker-wasm.js";
 import { inspectSources, threat } from "./events.js";
 
 let binary;
@@ -13,19 +14,22 @@ async function analyzer() {
 const counters = ["scripts", "inline", "forms", "frames", "handlers", "shadowRoots", "external", "cached", "bytes"];
 
 export function aggregate(reports, index) {
-  const summary = Object.fromEntries(counters.map(key => [key, 0]));
-  const risks = new Set();
+  const width = counters.length + 2;
+  const data = scratch();
+  const rows = new DataView(data.buffer, data.byteOffset, data.length);
+  reports.forEach((report, i) => {
+    const values = [...counters.map(key => report[key]), report.rust, report.limited];
+    values.forEach((v, j) => rows.setUint32((i * width + j) * 4, v, true));
+  });
+  if (filters.aggregate(reports.length) !== width * 4) throw new Error("Bad frame report");
+  const out = scratch();
+  const sums = new DataView(out.buffer, out.byteOffset, width * 4);
+  const field = i => sums.getUint32(i * 4, true);
+  const summary = Object.fromEntries(counters.map((key, i) => [key, field(i)]));
   summary.documents = reports.length;
-  summary.rust = reports.length > 0;
-  summary.limited = false;
-  for (const result of reports) {
-    for (const key of counters) summary[key] += result[key];
-    for (const key of inspectSources(result, index)) risks.add(key);
-    summary.rust &&= result.rust;
-    summary.limited ||= result.limited;
-  }
-  summary.limited ||= summary.frames + 1 > summary.documents;
-  summary.risks = [...risks];
+  summary.rust = !!field(counters.length);
+  summary.limited = !!field(counters.length + 1);
+  summary.risks = [...new Set(reports.flatMap(report => inspectSources(report, index)))];
   return summary;
 }
 
@@ -35,7 +39,7 @@ export async function checkPage(tab, index) {
   const address = threat(host, {}, index);
   const tabId = tab.id;
   const prepare = target => chrome.scripting.executeScript({
-    target, world: "ISOLATED", files: ["engine/classifier.js", "engine/site.js"],
+    target, world: "ISOLATED", files: ["engine/classifier.wasm.js", "engine/site.js"],
   });
   const inspect = (documentIds, bytes) => chrome.scripting.executeScript({
     target: { tabId, documentIds }, world: "ISOLATED",

@@ -342,7 +342,10 @@ async function checkDownload(worker) {
     await page.waitForTimeout(700);
     await snapshot("shields");
     assert.equal(await page.locator("#shields .ts-sw").count(), 5);
-    assert.ok((await page.locator("#command").textContent()).includes(new URL(worker.url()).hostname));
+    const options = new URL(worker.url()).hostname + " --amsi --quarantine";
+    assert.equal(await page.locator("#command").textContent(), ".\\silkguard-scanner.exe " + options);
+    assert.equal(await page.locator("#build-command").textContent(),
+      "cargo run --release --locked --manifest-path native/Cargo.toml -- " + options);
     const ads = page.locator('[data-key="ads"]');
     await page.locator("#ts-ads").click();
     assert.equal(await ads.getAttribute("aria-checked"), "false");

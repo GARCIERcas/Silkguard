@@ -21,7 +21,9 @@
     }
     text = text.normalize("NFKC").replace(/\p{Cf}/gu, "").replace(/\s+/g, " ");
     const match = steps.exec(text);
-    return !!match && challenge.test(text.slice(Math.max(0, match.index - 600), match.index + match[0].length + 300));
+    if (!match) return false;
+    const sample = text.slice(Math.max(0, match.index - 600), match.index + match[0].length + 300);
+    return !!(globalThis.silkguardCode.analyze(sample.toLowerCase(), "challenge") ?? challenge.test(sample));
   }
 
   let first, later, warned = false;

@@ -5,7 +5,7 @@ const path = require("node:path");
 
 async function probe(browser, protectedPage) {
   const page = await browser.newPage();
-  if (protectedPage) await page.addInitScript({ path: path.join(__dirname, "../engine/privacy.js") });
+  if (protectedPage) await page.addInitScript({ path: path.join(__dirname, "../engine/privacy.wasm.js") });
   await page.route("https://example.test/", route => route.fulfill({
     contentType: "text/html", body: "<!doctype html><body></body>",
   }));

@@ -106,7 +106,7 @@ test("worker lifecycle, refresh recovery, scan, download cancellation and power 
   assert.deepEqual(registered[1].css, ["engine/cosmetic.css"]);
   assert.equal(registered[0].world, "MAIN");
   assert.equal(registered[0].runAt, "document_start");
-  assert.deepEqual(registered[0].js, ["engine/privacy.js"]);
+  assert.deepEqual(registered[0].js, ["engine/privacy.wasm.js"]);
   assert.equal(ads, true);
   assert.deepEqual(rules.map(r => r.id), [1, 2, 3, 4, 50, 90, 91, 92, 93, 100, 1000, 2000, 3000, 4000, 5000]);
   const { data: result } = await send("scan");
@@ -122,7 +122,7 @@ test("worker lifecycle, refresh recovery, scan, download cancellation and power 
   rules.find(r => r.id === 91).condition.requestDomains.pop();
   rules.find(r => r.id === 1000).condition.excludedRequestDomains = ["phish3.test"];
   assert.equal((await send("scan")).data.repaired, true);
-  assert.deepEqual(registered[2].js, ["engine/forms.js", "engine/verification.js"]);
+  assert.deepEqual(registered[2].js, ["engine/classifier.wasm.js", "engine/forms.js", "engine/verification.js"]);
   assert.equal((await send("scan")).data.repaired, false);
   assert.equal(writes, before + 1);
   rules = rules.filter(rule => rule.id !== 90);

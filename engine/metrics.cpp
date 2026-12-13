@@ -1,7 +1,7 @@
 // Freestanding C++17 for the MV3 worker and the popup. No system imports.
 using U32 = unsigned int;
 enum Category : U32 { Other, Ads, Tracking, Phishing, Web, Form, Mining };
-constexpr U32 MaxRows = 256;
+constexpr U32 MaxRows = 80;
 namespace {
 struct Row {
     U32 host;
@@ -11,9 +11,13 @@ struct Row {
 };
 Row rows[MaxRows];
 U32 used;
+bool overflow;
+double latest[2];
+U32 order[2], groups;
 }
 
 extern "C" {
+const char* category_names() { return "other,ads,tracking,phishing,web,form,mining"; }
 U32 rule_kind(U32 id, U32 is_ad) {
     if (is_ad || (id >= 2000 && id < 3000) || (id >= 4000 && id < 5000) ||
         (id >= 6000 && id < 7000) || (id >= 8000 && id < 9000)) return Ads;
@@ -25,7 +29,7 @@ U32 rule_kind(U32 id, U32 is_ad) {
 }
 
 // Host and resource IDs are interned by the caller, so grouping has no hash collisions.
-void reset_rows() { used = 0; }
+void reset_rows() { used = 0; overflow = false; }
 
 void add_row(U32 host, U32 kind, U32 resource, U32 ordinal) {
     if (kind > Mining) return;
@@ -35,10 +39,33 @@ void add_row(U32 host, U32 kind, U32 resource, U32 ordinal) {
         row.latest = ordinal;
         return;
     }
-    if (used < MaxRows) rows[used++] = {host, kind, resource, ordinal};
+    if (used < MaxRows) {
+        rows[used++] = {host, kind, resource, ordinal};
+        return;
+    }
+    // Keep the newest groups even when one flush exceeds the retained list.
+    overflow = true;
+    U32 oldest = 0;
+    for (U32 i = 1; i < used; ++i)
+        if (rows[i].latest < rows[oldest].latest) oldest = i;
+    rows[oldest] = {host, kind, resource, ordinal};
 }
 
 U32 row_count() { return used; }
+U32 truncated() { return overflow; }
+
+// Collapse advertising and tracking matches without storing any URL.
+void reset_summary() { groups = 0; latest[0] = latest[1] = 0; }
+void observe(U32 id, U32 is_ad, double at, double cursor) {
+    const U32 kind = rule_kind(id, is_ad);
+    if ((kind != Ads && kind != Tracking) || !(at > cursor)) return;
+    auto& previous = latest[kind - Ads];
+    if (at <= previous) return;
+    if (!previous) order[groups++] = kind;
+    previous = at;
+}
+U32 summary_kind(U32 i) { return i < groups ? order[i] : Other; }
+double summary_time(U32 i) { return i < groups ? latest[order[i] - Ads] : 0; }
 
 const Row* sorted_rows() {
     // At most 256 records, usually fewer than ten distinct resources.

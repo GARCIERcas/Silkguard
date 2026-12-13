@@ -2,3 +2,4 @@
 /Silkguard-*.zip
 __pycache__/
 *.pyc
+/native/target/

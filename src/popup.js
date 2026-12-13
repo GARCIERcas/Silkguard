@@ -81,7 +81,11 @@ async function main() {
   state.shields = { ...DEFAULTS.shields, ...state.shields };
   const [active] = hasChrome ? await chrome.tabs.query({ active: true, lastFocusedWindow: true }) : [];
   $("setup").hidden = !hasChrome;
-  if (hasChrome) $("command").textContent = "py -3 native/install.py " + chrome.runtime.id + " --amsi --quarantine";
+  if (hasChrome) {
+    const options = chrome.runtime.id + " --amsi --quarantine";
+    $("command").textContent = ".\\silkguard-scanner.exe " + options;
+    $("build-command").textContent = "cargo run --release --locked --manifest-path native/Cargo.toml -- " + options;
+  }
   const siteName = $("site-name");
   function showHost(host) {
     // On long names keep the domain suffix visible. The title contains the full host.

@@ -1,8 +1,9 @@
 {
   "manifest_version": 3,
+  "minimum_chrome_version": "123",
   "name": "Silkguard",
-  "version": "0.2.0",
-  "description": "Антивирусная защита браузера: проверка, щиты, блокировка рекламы и рекомендации.",
+  "version": "0.9.1",
+  "description": "Проверка сайта и загрузок, блокировка опасных доменов, скриптов и рекламы, журнал блокировок.",
   "action": {
     "default_title": "Silkguard",
     "default_popup": "popup.html",
@@ -19,9 +20,17 @@
     "48": "icons/icon-48.png",
     "128": "icons/icon-128.png"
   },
-  "background": { "service_worker": "background.js" },
+  "background": { "service_worker": "background.js", "type": "module" },
   "declarative_net_request": {
     "rule_resources": [{ "id": "ads", "enabled": true, "path": "rules/ads.json" }]
   },
-  "permissions": ["storage", "declarativeNetRequest", "activeTab"]
+  "permissions": [
+    "storage", "declarativeNetRequest", "declarativeNetRequestFeedback",
+    "downloads", "tabs", "alarms", "scripting", "contextMenus", "notifications", "webRequest"
+  ],
+  "optional_permissions": ["privacy", "nativeMessaging"],
+  "content_security_policy": {
+    "extension_pages": "script-src 'self' 'wasm-unsafe-eval'; object-src 'none'; base-uri 'none'; connect-src 'self' https://malware-filter.gitlab.io https://phishing.army https://easylist.to https://raw.githubusercontent.com https://easylist-downloads.adblockplus.org"
+  },
+  "host_permissions": ["https://*/*", "http://*/*"]
 }

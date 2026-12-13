@@ -14,6 +14,7 @@
       <div class="art" role="img" aria-label="ASCII-анимация: караван верблюдов идёт по дюне на закате">
         <pre id="art" aria-hidden="true"></pre>
       </div>
+      <p class="brand">Silkguard <span>0.9.1</span></p>
       <button type="button" class="power" id="power" aria-pressed="true" aria-label="Защита" title="Включить или выключить защиту"></button>
       <button class="theme-btn" id="theme" type="button" aria-pressed="false" aria-label="Светлая тема" title="Светлая тема">
         <svg class="i-sun" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2"/><path d="M12 20v2"/><path d="m4.93 4.93 1.41 1.41"/><path d="m17.66 17.66 1.41 1.41"/><path d="M2 12h2"/><path d="M20 12h2"/><path d="m6.34 17.66-1.41 1.41"/><path d="m19.07 4.93-1.41 1.41"/></svg>
@@ -22,29 +23,65 @@
     </header>
 
     <div class="head">
-      <p class="status" id="status"><i class="badge-dot"></i><span id="status-text">Защита активна</span></p>
-      <p class="sub">Silkguard <span class="pro"><span class="chrome">BETA</span></span></p>
+      <p class="status" id="status" role="status"><i class="badge-dot"></i><span id="status-text"></span></p>
+      <p class="sg-cap"><span class="sg-cw" id="caption"></span></p>
     </div>
 
     <div class="stage" id="nav"></div>
 
     <div id="views">
       <div class="view" id="view-0" role="tabpanel" aria-labelledby="tab-0">
-        <div class="stage" id="scan"></div>
-        <div class="info">
-          <p class="sub" id="last-scan">Проверка ещё не проводилась</p>
-          <p class="sub"><span id="sig-info"></span><button type="button" class="sig-btn" id="sig-btn"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M21 12a9 9 0 1 1-2.64-6.36"/><path d="M21 3v6h-6"/></svg><span>Обновить</span></button></p>
-          <p class="sr" id="sig-live" role="status" aria-live="polite"></p>
+        <div class="current-site">
+          <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><ellipse cx="12" cy="12" rx="4" ry="9"/><path d="M3 12h18"/></svg>
+          <p id="site-name" dir="auto">Активная вкладка</p>
+          <button type="button" id="site-link" hidden aria-controls="site-log">Блокировки<svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="m9 6 6 6-6 6"/></svg></button>
         </div>
-        <div class="stage" id="stats"></div>
+        <div class="stage" id="scan"></div>
+        <div id="report" role="status" hidden></div>
+        <p id="last-scan"></p>
+        <div class="info">
+          <details id="sources">
+            <summary>
+              <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><ellipse cx="12" cy="5.5" rx="8" ry="3.5"/><path d="M4 5.5v13c0 4.7 16 4.7 16 0v-13M4 12c0 4.7 16 4.7 16 0"/></svg>
+              <span><b>Базы защиты</b><span id="sig-info"></span></span>
+            </summary>
+            <p id="build"></p>
+            <ul id="feeds"></ul>
+          </details>
+          <button type="button" class="sig-btn" id="sig-btn" aria-label="Обновить базы защиты"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M21 12a9 9 0 1 1-2.64-6.36"/><path d="M21 3v6h-6"/></svg><span>Обновить</span></button>
+          <p id="sig-live" role="status" aria-live="polite"></p>
+        </div>
       </div>
 
       <div class="view" id="view-1" role="tabpanel" aria-labelledby="tab-1" hidden>
-        <div class="stage" id="shields"></div>
+        <section id="site-log" class="log" hidden>
+          <div class="log-top"><h2>На этом сайте</h2><p id="site-host" dir="ltr"></p></div>
+          <p id="site-empty"></p>
+          <ol id="site-items"></ol>
+          <button type="button" id="site-more" aria-expanded="false" aria-controls="site-items" hidden></button>
+          <p id="site-note" hidden></p>
+        </section>
+        <section class="log">
+          <div class="log-top"><h2>Журнал всех сайтов</h2><button id="clear" type="button" aria-label="Очистить журнал всех сайтов" hidden>Очистить</button></div>
+          <label class="search" id="search" hidden>
+            <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.5" cy="10.5" r="7"/><path d="m16 16 5 5"/></svg>
+            <input id="filter" type="search" placeholder="Поиск по домену или причине" aria-label="Поиск по журналу всех сайтов" aria-controls="blocks" autocomplete="off">
+          </label>
+          <ol id="blocks"></ol>
+          <p id="empty" role="status">Блокировок за последние 7 дней нет</p>
+          <p id="log-error" role="status"></p>
+        </section>
       </div>
 
       <div class="view" id="view-2" role="tabpanel" aria-labelledby="tab-2" hidden>
-        <div class="stage" id="tasks"></div>
+        <div class="stage" id="shields"></div>
+        <details id="setup">
+          <summary>Как подключить антивирус Windows</summary>
+          <p id="native-status">Для проверки содержимого файлов подключите локальный модуль.</p>
+          <p>Нужны Python 3.10+ и антивирус с AMSI. Откройте PowerShell в папке расширения. Команда ниже подключит модуль к профилю и включит карантин для обнаруженных угроз.</p>
+          <code id="command"></code>
+          <p>Перезапустите Chrome. В меню значка Silkguard включите «Проверять содержимое загрузок» и разрешите связь с модулем. Подробнее в native/README.md.</p>
+        </details>
       </div>
     </div>
   </main>

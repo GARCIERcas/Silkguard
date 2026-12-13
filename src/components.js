@@ -85,13 +85,16 @@ export function scanner(root, { steps, idleLabel, doneLabel, onDone, runScan }) 
 
   // t = -1: nothing started. t = n - 1: every step finished.
   function setStep(t) {
+    // Restart at the first step instead of animating backwards from 100%.
+    if (t === 0) u.x = u.v = 0;
     u.t = Math.max(0, t) / (n - 1);
     dots.forEach((e, i) => {
+      if (t === 0) e.f.x = e.f.v = e.c.x = e.c.v = 0;
       const done = i < t || (t === n - 1 && i === n - 1);
       e.f.t = +done;
       e.on.t = +(i === t && !done);
       e.nm.classList.toggle("on", i <= t);
-      if (done) after(0.12, () => { e.c.t = 1; }); else e.c.t = 0;
+      if (done) after(0.12, () => { e.c.t = e.f.t; }); else e.c.t = 0;
     });
     if (t >= 0) { dots[t].p.x = 0.7; dots[t].p.v = 6; }
   }

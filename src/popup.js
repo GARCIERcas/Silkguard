@@ -33,7 +33,6 @@ const SHIELDS = [
 const names = { web: "URLhaus", phishing: "Phishing Army", tif: "HaGeZi",
   ads: "EasyList", tracking: "EasyPrivacy", regional: "RU AdList" };
 const DEFAULTS = {
-  theme: "dark",
   enabled: true,
   shields: { ads: true, web: true, downloads: true, phishing: true, tracking: true },
   feedSizes: {}, scanner: false,
@@ -95,22 +94,6 @@ async function main() {
   if (state.scanner) $("setup").querySelector("summary").textContent = "Проверка содержимого загрузок включена";
   $("native-status").hidden = state.scanner;
 
-  /* theme: the hero art always stays on its dusk sky; everything else follows */
-  const html = document.documentElement, themeBtn = $("theme");
-  const applyTheme = (t) => {
-    html.dataset.theme = t;
-    const light = t === "light";
-    themeBtn.setAttribute("aria-pressed", light);
-    themeBtn.setAttribute("aria-label", light ? "Тёмная тема" : "Светлая тема");
-    themeBtn.title = themeBtn.getAttribute("aria-label");
-  };
-  applyTheme(state.theme);
-  themeBtn.addEventListener("click", () => {
-    state.theme = state.theme === "light" ? "dark" : "light";
-    applyTheme(state.theme);
-    store.set({ theme: state.theme });
-  });
-
   /* hero: Camel Caravan Dusk, sized so its 192 square cells fill the stage width */
   const art = $("art");
   const fit = () => {
@@ -151,6 +134,7 @@ async function main() {
     $("last-scan").textContent = fmtScan(result?.lastScan || state.lastScan);
     if (!result?.site) return;
     const site = result.site, panel = $("report");
+    const details = panel.querySelector("details") || document.createElement("details");
     panel.replaceChildren();
     panel.hidden = false;
     if (site.host) showHost(site.host);
@@ -164,7 +148,8 @@ async function main() {
     if (risks && site.unavailable) addRow(panel, "p", "Код страницы недоступен");
     const counts = "Риски в загрузках " + result.downloads + " · Во вкладках " + result.pages;
     if (result.downloads || result.pages) addRow(panel, "p", counts);
-    const details = addRow(panel, "details", "");
+    details.replaceChildren();
+    panel.append(details);
     addRow(details, "summary", "Подробности проверки");
     if (!result.downloads && !result.pages) addRow(details, "p", counts);
     if (!site.unavailable) {
@@ -206,7 +191,8 @@ async function main() {
     steps: ["Код", "Загрузки", "Правила", "Готово"],
     runScan: (async (setStep) => {
       if (!hasChrome) return { label: "Демо", warning: true };
-      $("report").hidden = true;
+      // Keep the previous result in place until the new report is ready.
+      $("report").setAttribute("aria-busy", "true");
       const progress = message => {
         if (message.type === "progress") setStep(message.step);
       };
@@ -224,6 +210,7 @@ async function main() {
         addRow($("report"), "p", "Убедитесь, что защита включена, и повторите проверку.");
         throw error;
       } finally {
+        $("report").removeAttribute("aria-busy");
         chrome.runtime.onMessage.removeListener(progress);
       }
     }),

@@ -238,15 +238,23 @@ async function checkDownload(worker) {
     await page.locator("button").click();
     await page.waitForTimeout(300);
     assert.equal(dialogs.length, before + 1);
+    await worker.evaluate(() => chrome.storage.local.set({ theme: "light" }));
     await page.goto(extension + "/popup.html");
     await page.locator("#scan button").waitFor();
+    assert.equal(await page.locator("#theme").count(), 0);
+    assert.equal(await page.evaluate(() => getComputedStyle(document.documentElement).colorScheme), "dark");
     const layout = () => page.evaluate(() => [".hero-stage", ".art", "#power", "#nav"].map(selector => {
       const { width, height, y } = document.querySelector(selector).getBoundingClientRect();
       return [width, height, y];
     }));
     const header = await layout();
-    const scanWidth = async () => (await page.locator("#scan button").boundingBox()).width;
-    const beforeWidth = await scanWidth();
+    const scanLayout = () => page.evaluate(() =>
+      [".sp-track", ".sp-names", "#scan button"].map(selector => {
+        const { x, y, width, height } = document.querySelector(selector).getBoundingClientRect();
+        return [x, y, width, height];
+      }));
+    const beforeScan = await scanLayout();
+    assert.equal(await page.locator(".sp-dot:visible").count(), 4);
     assert.ok(header[0][1] === 162 && header[2][1] === 78);
     await snapshot("idle");
     const scan = () => page.evaluate(async () => (await chrome.runtime.sendMessage({ type: "scan" })).data);
@@ -280,21 +288,38 @@ async function checkDownload(worker) {
     assert.ok(deeper.site.documents === 2 && deeper.site.risks.includes("mining"));
     assert.ok(deeper.site.handlers === 1 && deeper.site.shadowRoots === 1 && deeper.site.forms === 2);
     await page.locator("#scan button").click();
-    assert.equal(await scanWidth(), beforeWidth);
+    assert.deepEqual(await scanLayout(), beforeScan);
     assert.deepEqual(await layout(), header);
     await page.locator("#report").waitFor({ timeout: 5000 });
-    assert.ok(await page.locator(".sp-track").isHidden());
+    assert.equal(await page.locator(".sp-dot:visible").count(), 4);
     assert.ok(await page.locator("#report summary").isVisible());
     await page.bringToFront();
     await page.waitForTimeout(900);
     assert.deepEqual(await layout(), header);
-    assert.equal(await scanWidth(), beforeWidth);
+    assert.deepEqual(await scanLayout(), beforeScan);
     await snapshot("overview");
+    await page.locator("#scan button:not([aria-disabled])").waitFor({ timeout: 8000 });
+    await site.bringToFront();
+    const restarting = await page.evaluate(() => {
+      const button = document.querySelector("#scan button");
+      button.click();
+      return {
+        busy: button.getAttribute("aria-busy"),
+        report: document.querySelector("#report").getBoundingClientRect().height,
+        buttonY: button.getBoundingClientRect().y,
+      };
+    });
+    assert.equal(restarting.busy, "true");
+    assert.ok(restarting.report > 0);
+    assert.equal(restarting.buttonY, beforeScan[2][1]);
+    await page.locator("#report:not([aria-busy]) summary").waitFor({ timeout: 5000 });
+    await page.bringToFront();
+    assert.deepEqual(await scanLayout(), beforeScan);
+    assert.equal(await page.locator(".sp-names .on").count(), 4);
     await page.locator("#tab-1").click();
     await page.waitForTimeout(900);
     assert.ok(await page.locator("#site-log").isVisible());
     assert.equal(await page.locator("#blocks, #filter, #clear, #empty").count(), 0);
-    assert.ok(await page.locator("#theme").isVisible());
     await snapshot("blocks");
     assert.deepEqual(await layout(), header);
     const executed = await site.evaluate(() => {

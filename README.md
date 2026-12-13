@@ -120,4 +120,4 @@ await chrome.declarativeNetRequest.testMatchOutcome({ url: "https://amiprotected
 - `popup.html`, `src/popup.css`, `src/popup.js`: разметка, стили и логика popup.
 - `src/components.js`: портированные компоненты.
 - `src/motion.js`: пружинный рантайм.
-- Состояние (тема, щиты, журнал, время последней проверки) хранится в `chrome.storage.local`.
+- Настройки щитов, журнал и время последней проверки хранятся в `chrome.storage.local`.

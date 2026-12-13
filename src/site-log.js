@@ -48,7 +48,7 @@ export async function showSiteLog(tab, open) {
   let expanded = false;
   let current = null, fallback = null;
   $("site-host").title = $("site-host").textContent = host;
-  $("site-log").hidden = link.hidden = false;
+  link.hidden = false;
   link.onclick = open;
 
   function display() {

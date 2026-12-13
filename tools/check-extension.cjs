@@ -162,7 +162,7 @@ async function checkDownload(worker) {
     });
     await sample.locator("button").click();
     await page.locator("#site-items").getByText("receiver.test").waitFor({ timeout: 4000 });
-    await page.locator("#blocks").getByText("Отправка формы заблокирована").waitFor({ timeout: 4000 });
+    await page.waitForFunction(async () => (await chrome.storage.local.get("blocks")).blocks?.some(item => item.type === "form"), null, { timeout: 4000 });
     await page.locator("#site-more").click();
     assert.equal(await page.locator("#site-items li").count(), 4);
     assert.ok(!JSON.stringify(await worker.evaluate(() => chrome.storage.session.get(null))).includes("redacted"));
@@ -239,7 +239,6 @@ async function checkDownload(worker) {
     await page.waitForTimeout(300);
     assert.equal(dialogs.length, before + 1);
     await page.goto(extension + "/popup.html");
-    await page.locator("#blocks").waitFor({ state: "attached" });
     await page.locator("#scan button").waitFor();
     const layout = () => page.evaluate(() => [".hero-stage", ".art", "#power", "#nav"].map(selector => {
       const { width, height, y } = document.querySelector(selector).getBoundingClientRect();
@@ -293,16 +292,10 @@ async function checkDownload(worker) {
     await snapshot("overview");
     await page.locator("#tab-1").click();
     await page.waitForTimeout(900);
-    assert.ok((await page.locator("#blocks").innerText()).includes("accounts.google.com.example.test"));
+    assert.ok(await page.locator("#site-log").isVisible());
+    assert.equal(await page.locator("#blocks, #filter, #clear, #empty").count(), 0);
+    assert.ok(await page.locator("#theme").isVisible());
     await snapshot("blocks");
-    const filter = page.locator("#filter");
-    await filter.fill("GOOGLE.COM.EXAMPLE.TEST");
-    assert.ok((await page.locator("#blocks").innerText()).includes("accounts.google.com.example.test"));
-    await filter.fill("несуществующая запись");
-    assert.equal(await page.locator("#blocks li").count(), 0);
-    assert.ok(await page.locator("#empty").isVisible());
-    await filter.fill("");
-    assert.ok(await page.locator("#empty").isHidden());
     assert.deepEqual(await layout(), header);
     const executed = await site.evaluate(() => {
       const fixture = document.createElement("script");
@@ -316,9 +309,7 @@ async function checkDownload(worker) {
     assert.equal(new URL(site.url()).searchParams.get("reason"), "mining");
     await page.bringToFront();
     await checkDownload(worker);
-    await page.locator("#blocks").getByText("Загрузка отменена").waitFor({ timeout: 5000 });
-    await page.locator("#clear").click();
-    await page.locator("#empty").waitFor({ timeout: 5000 });
+    await page.waitForFunction(async () => (await chrome.storage.local.get("blocks")).blocks?.some(item => item.type === "downloads"), null, { timeout: 5000 });
     assert.deepEqual(await worker.evaluate(() => chrome.storage.local.get("history")), {});
     assert.equal(await worker.evaluate(async () => !!(await chrome.alarms.get("stats"))), false);
     await page.locator("#tab-2").click();

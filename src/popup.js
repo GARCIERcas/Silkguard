@@ -36,7 +36,7 @@ const DEFAULTS = {
   theme: "dark",
   enabled: true,
   shields: { ads: true, web: true, downloads: true, phishing: true, tracking: true },
-  feedSizes: {}, blocks: [], scanner: false,
+  feedSizes: {}, scanner: false,
   failed: [],
   ruleError: false,
   scanResult: null,
@@ -188,7 +188,7 @@ async function main() {
     captionElement: $("caption"),
     caption: i => {
       if (!state.enabled) return "Для включения нажмите кнопку питания";
-      if (i === 1) return "Журнал блокировок за последние 7 дней";
+      if (i === 1) return "Блокировки текущей страницы";
       const count = shieldsOn();
       if ((i === 0 || count === SHIELDS.length) && feedWarning()) return feedWarning();
       return (count === 1 ? "Включён " : "Включено ") + count + " из " + SHIELDS.length + " щитов";
@@ -196,16 +196,11 @@ async function main() {
     onChange: i => {
       views.forEach((v, n) => (v.hidden = n !== i));
       $("views").scrollTop = 0;
-      if (i === 1 && hasChrome) {
-        $("log-error").textContent = "";
-        request("journal").then(showBlocks).catch(() => {
-          $("log-error").textContent = "Не удалось обновить журнал. Откройте вкладку ещё раз.";
-        });
-      }
     },
   });
   nav.select(0);
   if (hasChrome) showSiteLog(active, () => nav.select(1, true)).catch(console.error);
+  else $("site-empty").textContent = "Блокировки сайта видны в установленном расширении.";
 
   scanner($("scan"), {
     steps: ["Код", "Загрузки", "Правила", "Готово"],
@@ -274,42 +269,6 @@ async function main() {
     }
   });
 
-  const filter = $("filter");
-  function showBlocks(blocks) {
-    state.blocks = blocks;
-    if (!blocks.length) filter.value = "";
-    $("search").hidden = $("clear").hidden = !blocks.length;
-    renderBlocks();
-  }
-  function renderBlocks() {
-    const query = filter.value.trim().toLowerCase();
-    const list = $("blocks");
-    list.replaceChildren();
-    for (const item of state.blocks) {
-      const title = reasons[item.type] || "Запрос заблокирован";
-      if (query && ![item.host, item.reason, title].some(value => value?.toLowerCase().includes(query))) continue;
-      const row = addRow(list, "li", "");
-      addRow(row, "b", item.host || title);
-      addRow(row, "time", fmtWhen(item.at));
-      if (item.reason || item.host) addRow(row, "span", item.reason || title);
-    }
-    $("empty").hidden = !!list.childElementCount;
-    $("empty").textContent = query ? "Совпадений нет. Измените запрос." : "Блокировок за последние 7 дней нет";
-  }
-  filter.addEventListener("input", renderBlocks);
-  showBlocks(state.blocks);
-  $("clear").onclick = async () => {
-    if (confirm("Очистить журнал всех сайтов?")) {
-      try {
-        await request("clear");
-        showBlocks([]);
-        $("log-error").textContent = "";
-      } catch {
-        $("log-error").textContent = "Не удалось очистить журнал. Попробуйте ещё раз.";
-      }
-    }
-  };
-
   // Reveal the expanded content inside the scrolling panel, keeping the header fixed.
   $("views").addEventListener("toggle", event => {
     if (event.target.open) event.target.scrollIntoView({ block: "nearest" });
@@ -340,7 +299,6 @@ async function main() {
   if (!hasChrome) return;
   chrome.storage.onChanged.addListener((changes, area) => {
     if (area !== "local") return;
-    if (changes.blocks) showBlocks(changes.blocks.newValue || []);
     for (const key of ["sigUpdated", "sigBuild", "failed", "ruleError", "feedSizes"]) {
       if (changes[key]) state[key] = changes[key].newValue ?? DEFAULTS[key];
     }

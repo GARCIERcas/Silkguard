@@ -54,22 +54,12 @@
       </div>
 
       <div class="view" id="view-1" role="tabpanel" aria-labelledby="tab-1" hidden>
-        <section id="site-log" class="log" hidden>
+        <section id="site-log" class="log">
           <div class="log-top"><h2>На этом сайте</h2><p id="site-host" dir="ltr"></p></div>
-          <p id="site-empty"></p>
+          <p id="site-empty">Откройте веб-сайт, чтобы увидеть блокировки.</p>
           <ol id="site-items"></ol>
           <button type="button" id="site-more" aria-expanded="false" aria-controls="site-items" hidden></button>
           <p id="site-note" hidden></p>
-        </section>
-        <section class="log">
-          <div class="log-top"><h2>Журнал всех сайтов</h2><button id="clear" type="button" aria-label="Очистить журнал всех сайтов" hidden>Очистить</button></div>
-          <label class="search" id="search" hidden>
-            <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.5" cy="10.5" r="7"/><path d="m16 16 5 5"/></svg>
-            <input id="filter" type="search" placeholder="Поиск по домену или причине" aria-label="Поиск по журналу всех сайтов" aria-controls="blocks" autocomplete="off">
-          </label>
-          <ol id="blocks"></ol>
-          <p id="empty" role="status">Блокировок за последние 7 дней нет</p>
-          <p id="log-error" role="status"></p>
         </section>
       </div>
 

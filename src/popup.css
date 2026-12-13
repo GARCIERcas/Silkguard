@@ -194,7 +194,7 @@ body.off .ts,body.off .sp,.sig-btn:disabled{opacity:.55}
 #setup summary{color:var(--muted)}
 #setup summary:hover,#report summary:hover{color:var(--green-text)}
 #native-status{margin:4px 0 8px}
-#setup code{display:block;user-select:all;overflow-wrap:anywhere;margin:8px 0;padding:8px;background:var(--fill-2);border-radius:8px;color:var(--text)}
+#setup code:not([hidden]){display:block;user-select:all;overflow-wrap:anywhere;margin:8px 0;padding:8px;background:var(--fill-2);border-radius:8px;color:var(--text)}
 /* Leave the intrinsic popup size intact during Chrome's initial sizing pass. */
 @media(min-width:240px) and (max-width:399px){
   body,#nav,.view{width:100vw}
@@ -213,3 +213,7 @@ body.off .ts,body.off .sp,.sig-btn:disabled{opacity:.55}
 @media(prefers-reduced-motion:reduce){
   *{transition:none!important;animation:none!important}
 }
+
+#file-result,#file-mode{font-size:13px;line-height:1.45;color:var(--muted);margin:8px 0;overflow-wrap:anywhere}
+#file-result{background:var(--fill-2);border-radius:10px;padding:10px;color:var(--text)}
+#file-result[data-status="scanning"],#file-result[data-status="clean"]{color:var(--green-text)}

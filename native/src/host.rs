@@ -127,6 +127,8 @@ struct Identity {
     links: u64,
     len: u64,
     modified: SystemTime,
+    #[cfg(unix)]
+    changed: (i64, i64),
 }
 
 fn identity(file: &File) -> io::Result<Identity> {
@@ -144,6 +146,11 @@ fn identity(file: &File) -> io::Result<Identity> {
         links,
         len: meta.len(),
         modified: meta.modified()?,
+        #[cfg(unix)]
+        changed: {
+            use std::os::unix::fs::MetadataExt;
+            (meta.ctime(), meta.ctime_nsec())
+        },
     })
 }
 
@@ -158,7 +165,7 @@ pub fn is_link(meta: &fs::Metadata) -> bool {
 }
 
 // Reject traversal, alternate streams, symlinks and directory junctions before opening.
-fn open_download(root: &Path, path: &Path) -> io::Result<Option<File>> {
+fn open_download(root: &Path, path: &Path, _allow_move: bool) -> io::Result<Option<File>> {
     if !path.is_absolute() || !root.is_absolute() || crate::install::local_path(root)? != root {
         return Ok(None);
     }
@@ -195,7 +202,14 @@ fn open_download(root: &Path, path: &Path) -> io::Result<Option<File>> {
     #[cfg(windows)]
     {
         use std::os::windows::fs::OpenOptionsExt;
-        opts.custom_flags(0x00200000).share_mode(1); // OPEN_REPARSE_POINT, share read only
+        use windows_sys::Win32::Storage::FileSystem::{
+            FILE_FLAG_OPEN_REPARSE_POINT, FILE_SHARE_DELETE, FILE_SHARE_READ,
+        };
+        // The original handle keeps writes denied until the move completes.
+        // Allow DELETE access for the verified rename handle only when opted in.
+        let share = FILE_SHARE_READ | if _allow_move { FILE_SHARE_DELETE } else { 0 };
+        opts.custom_flags(FILE_FLAG_OPEN_REPARSE_POINT)
+            .share_mode(share);
     }
     let file = opts.open(&current)?;
     let meta = file.metadata()?;
@@ -205,7 +219,7 @@ fn open_download(root: &Path, path: &Path) -> io::Result<Option<File>> {
     Ok(Some(file))
 }
 
-fn quarantine(base: &Path, root: &Path, path: &Path) -> io::Result<()> {
+fn quarantine(base: &Path, root: &Path, path: &Path, expected: &Identity) -> io::Result<()> {
     let vault = base.join("quarantine");
     if !vault.exists() {
         let dir = &mut fs::DirBuilder::new();
@@ -227,10 +241,38 @@ fn quarantine(base: &Path, root: &Path, path: &Path) -> io::Result<()> {
         .suffix(".blocked")
         .tempfile_in(&vault)?
         .into_temp_path();
-    let target = reserved.keep().map_err(|e| e.error)?;
-    if let Err(e) = fs::rename(path, &target) {
-        let _ = fs::remove_file(target);
-        return Err(e);
+    #[cfg(windows)]
+    {
+        use std::os::windows::fs::OpenOptionsExt;
+        // Reopen with DELETE only for a positive verdict. Refuse all write/delete
+        // sharing and verify the handle before using it, even if the name changed.
+        let file = OpenOptions::new()
+            .access_mode(0x80000000 | 0x10000)
+            .custom_flags(0x00200000)
+            .share_mode(1)
+            .open(path)?;
+        if is_link(&file.metadata()?)
+            || identity(&file)? != *expected
+            || crate::install::local_path(path)? != path
+        {
+            return Err(io::Error::other("download changed"));
+        }
+        let target = reserved.to_path_buf();
+        reserved.close()?;
+        crate::windows::move_handle(&file, &target)?;
+    }
+    #[cfg(unix)]
+    {
+        let file = open_download(root, path, false)?
+            .ok_or_else(|| io::Error::other("invalid download"))?;
+        if identity(&file)? != *expected {
+            return Err(io::Error::other("download changed"));
+        }
+        let target = reserved.keep().map_err(|e| e.error)?;
+        if let Err(e) = fs::rename(path, &target) {
+            let _ = fs::remove_file(target);
+            return Err(e);
+        }
     }
     Ok(())
 }
@@ -242,7 +284,7 @@ fn scan(
     inspect: impl FnOnce(&File, &Path) -> io::Result<Status>,
 ) -> io::Result<Status> {
     let root = &config.directory;
-    let Some(file) = open_download(root, path)? else {
+    let Some(file) = open_download(root, path, config.quarantine)? else {
         return Ok(Status::Rejected);
     };
     let before = identity(&file)?;
@@ -250,15 +292,18 @@ fn scan(
         return Ok(Status::Rejected);
     }
     let status = inspect(&file, path)?;
-    let Some(current) = open_download(root, path)? else {
+    let Some(current) = open_download(root, path, false)? else {
         return Ok(Status::Error);
     };
     if before != identity(&current)? {
         return Ok(Status::Error);
     }
     drop(current);
-    drop(file);
-    if status == Status::Infected && config.quarantine && quarantine(base, root, path).is_ok() {
+    // Keep the original open through the rename, pinning its identity.
+    if status == Status::Infected
+        && config.quarantine
+        && quarantine(base, root, path, &before).is_ok()
+    {
         return Ok(Status::Quarantined);
     }
     Ok(status)
@@ -305,6 +350,23 @@ pub fn serve(base: &Path) -> Result<(), Box<dyn std::error::Error>> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn quarantine_rejects_replaced_file() -> io::Result<()> {
+        let tmp = tempfile::tempdir()?;
+        let base = crate::install::local_path(tmp.path())?;
+        let root = base.join("Downloads");
+        fs::create_dir(&root)?;
+        let path = root.join("sample");
+        fs::write(&path, b"before")?;
+        let before = identity(&File::open(&path)?)?;
+        fs::rename(&path, root.join("old"))?;
+        fs::write(&path, b"second")?;
+        assert!(quarantine(&base, &root, &path, &before).is_err());
+        assert_eq!(fs::read(path)?, b"second");
+        assert_eq!(fs::read_dir(base.join("quarantine"))?.count(), 0);
+        Ok(())
+    }
+
     #[test]
     fn file_scope_and_opt_in_quarantine() -> io::Result<()> {
         let tmp = tempfile::tempdir()?;

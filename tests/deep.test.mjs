@@ -22,6 +22,7 @@ test("packaged Rust analyzer runs offline, never reads previous samples or out o
 });
 
 test("Rust checks combined indicators and one layer of literal Base64 without executing input", () => {
+  assert.equal(scan("CoinHive START"), 0);
   assert.equal(scan("eval"), 0);
   assert.equal(scan("function normal() { return atob('YQ==') }"), 0);
   assert.equal(scan("eval atob"), 1);

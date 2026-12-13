@@ -1,5 +1,5 @@
 // Runs in the page world before site scripts. No storage, network or extension APIs.
-function protectPrivacy(wasm) {
+(() => {
   const canvas = HTMLCanvasElement.prototype;
   const context = CanvasRenderingContext2D.prototype;
   const read = context.getImageData;
@@ -17,18 +17,6 @@ function protectPrivacy(wasm) {
   function perturb(image, left = 0, top = 0) {
     const { data, width, height } = image;
     if (!(data instanceof Uint8ClampedArray) || width * height > 1048576) return;
-    if (wasm) {
-      const capacity = wasm.pixel_capacity();
-      const chunk = new Uint8Array(wasm.memory.buffer, wasm.pixel_buffer(), capacity * 4);
-      for (let start = 0; start < width * height; start += capacity) {
-        const count = Math.min(capacity, width * height - start);
-        chunk.set(data.subarray(start * 4, (start + count) * 4));
-        wasm.perturb(seed, start, count, width, left, top);
-        data.set(chunk.subarray(0, count * 4), start * 4);
-      }
-      return;
-    }
-    // MAIN-world CSP can disallow compilation on some pages.
     for (let y = 0; y < height; y++) {
       for (let x = 0; x < width; x++) {
         const i = (y * width + x) * 4;
@@ -125,4 +113,4 @@ function protectPrivacy(wasm) {
       return names && names.filter(name => name.toLowerCase() !== debug);
     };
   }
-}
+})();

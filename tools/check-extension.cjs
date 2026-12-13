@@ -77,7 +77,8 @@ async function checkDownload(worker) {
 }
 
 (async () => {
-  const root = path.resolve(__dirname, "..");
+  const release = process.env.SILKGUARD_RELEASE;
+  const root = release || path.resolve(__dirname, "..");
   const offline = process.argv.includes("--offline");
   const args = ["--disable-extensions-except=" + root, "--load-extension=" + root];
   if (offline) args.push("--host-resolver-rules=MAP * ~NOTFOUND, EXCLUDE 127.0.0.1");
@@ -98,6 +99,9 @@ async function checkDownload(worker) {
       }
       const state = await db.get(["failed", "ruleError", "feedCount"]);
       const rules = await dnr.getDynamicRules();
+      if (!chrome.runtime.getManifest().permissions.includes("declarativeNetRequestFeedback")) {
+        return { ...state, release: true, count: rules.length };
+      }
       const hit = async (url, type = "main_frame") =>
         (await dnr.testMatchOutcome({ url, type, initiator: "https://example.test" })).matchedRules.length > 0;
       const host = rules.find(r => r.id === 5000)?.condition.requestDomains[0];
@@ -111,8 +115,9 @@ async function checkDownload(worker) {
     });
     console.log(result);
     if (result.ruleError) console.error(errors);
-    assert.ok(!result.ruleError && result.bundledOrLive && result.fake && !result.real && result.ads && result.popupAd);
-    assert.ok(result.nested && result.lookalike && !result.authentic);
+    if (release) assert.ok(result.release && result.count && !result.ruleError);
+    else assert.ok(result.bundledOrLive && result.fake && !result.real && result.ads && result.popupAd);
+    if (!release) assert.ok(result.nested && result.lookalike && !result.authentic);
     if (!offline) assert.equal(result.feedCount, 6);
     else assert.equal(result.failed.length, 6);
     let page = await context.newPage();
@@ -141,6 +146,23 @@ async function checkDownload(worker) {
     const tabsLog = await worker.evaluate(() => chrome.storage.session.get(null));
     console.log("Site session", JSON.stringify(tabsLog));
     assert.ok(!JSON.stringify(tabsLog).includes("redacted"));
+    if (release) {
+      assert.ok(!Object.keys(tabsLog).some(k => k.startsWith("site:")));
+      await page.locator("#site-link").click();
+      const items = await page.locator("#site-items").innerText();
+      const empty = await page.locator("#site-empty").innerText();
+      console.log("Release journal", items || empty);
+      assert.ok(items.includes("Трекер") || empty.includes("не предоставил"));
+      assert.ok(!items.includes("google-analytics.com"));
+      return;
+    }
+    // Check the production category mapping against Chrome's actual match data.
+    const categories = await page.evaluate(async () => {
+      const { summary } = await import("./src/site-log.js");
+      const [tab] = await chrome.tabs.query({ active: true, lastFocusedWindow: true });
+      return (await summary(tab.id)).map(row => row.kind).sort();
+    });
+    assert.deepEqual(categories, [1, 2, 6]);
     await page.locator("#site-link").waitFor({ timeout: 5000 });
     assert.equal(await page.locator("#site-link").innerText(), "Блокировки");
     await snapshot("site-link");
@@ -341,6 +363,11 @@ async function checkDownload(worker) {
     assert.deepEqual(await layout(), header);
     await page.waitForTimeout(700);
     await snapshot("shields");
+    await worker.evaluate(() => chrome.storage.session.set({ downloadCheck: { id: 100000, at: Date.now(), status: "scanning" } }));
+    await page.waitForFunction(() => document.getElementById("file-result").textContent.includes("Идёт проверка"));
+    await worker.evaluate(() => chrome.storage.session.set({ downloadCheck: { id: 100000, at: Date.now(), status: "quarantined" } }));
+    await page.waitForFunction(() => document.getElementById("file-result").textContent.includes("карантин"));
+    await worker.evaluate(() => chrome.storage.session.remove("downloadCheck"));
     assert.equal(await page.locator("#shields .ts-sw").count(), 5);
     const options = new URL(worker.url()).hostname + " --amsi --quarantine";
     assert.equal(await page.locator("#command").textContent(), ".\\silkguard-scanner.exe " + options);

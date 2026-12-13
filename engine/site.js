@@ -1,7 +1,7 @@
 // Manual inspection in the extension's isolated world. Only counters, risk keys
 // and hostnames leave this document. Do not execute code or read input values.
 (() => {
-  const { classify, scriptType, wasm: page } = globalThis.silkguardCode;
+  const { classify, scriptType } = globalThis.silkguardCode;
   const secret = /(?:password|current-password|one-time-code|cc-number|cc-csc)/i;
   const flags = ["encoded", "mining", "capture", "clickfix", "keyCapture", "wallet"];
   const get = (node, name) => Element.prototype.getAttribute.call(node, name);
@@ -13,13 +13,17 @@
     const seen = new Set(), risks = new Set(), resources = new Map();
     const encoder = new TextEncoder();
     let remaining = main ? 4194304 : 524288;
-    let wasm, buffer;
-    try {
-      const bytes = Uint8Array.from(atob(binary), ch => ch.charCodeAt(0));
-      wasm = (await WebAssembly.instantiate(bytes)).instance.exports;
-      buffer = new Uint8Array(wasm.memory.buffer, wasm.input(), wasm.capacity());
-      result.rust = true;
-    } catch { result.limited = true; }
+    let wasm, buffer, attempted = false;
+    // No compile for empty frames. Reuse exports across manual scans of this document.
+    function prepare() {
+      attempted = true;
+      try {
+        wasm = globalThis.silkguardCode.deep ??= new WebAssembly.Instance(
+          new WebAssembly.Module(Uint8Array.from(atob(binary), ch => ch.charCodeAt(0)))).exports;
+        buffer = new Uint8Array(wasm.memory.buffer, wasm.input(), wasm.capacity());
+        result.rust = true;
+      } catch { result.limited = true; }
+    }
 
     function source(raw, kind) {
       try {
@@ -36,6 +40,7 @@
     function check(code) {
       if (!code) return;
       if (!remaining) { result.limited = true; return; }
+      if (!attempted) prepare();
       const limit = Math.min(remaining, buffer?.length || 262144);
       const sample = code.slice(0, limit);
       const risk = classify(sample);
@@ -68,11 +73,8 @@
         if (!sensitive) continue;
         try {
           const to = new URL(action, document.baseURI);
-          const https = to.protocol === "https:", httpPage = location.protocol === "http:";
-          const external = to.origin !== location.origin;
-          const flags = page?.form_risks(https, httpPage, external);
-          if (page ? flags & 1 : !https || httpPage) risks.add("insecureForm");
-          if (page ? flags & 2 : external) risks.add("externalForm");
+          if (to.protocol !== "https:" || location.protocol === "http:") risks.add("insecureForm");
+          if (to.origin !== location.origin) risks.add("externalForm");
         } catch { risks.add("insecureForm"); }
       }
     }

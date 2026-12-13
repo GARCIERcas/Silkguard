@@ -1,4 +1,4 @@
-// Runs in MAIN. Keep the WASM instance private to the insertion guard.
+// Runs in MAIN. Bundled with the shared classifier by tools/build-wasm.ps1.
 function guardInsertions({ classify, scriptType }) {
   // Parser-created scripts are not inserted via these methods. For direct DOM
   // insertions make a high-confidence match inert before handing it to Chrome.

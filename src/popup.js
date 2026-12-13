@@ -83,6 +83,9 @@ async function main() {
   $("setup").hidden = !hasChrome;
   if (hasChrome) {
     const options = chrome.runtime.id + " --amsi --quarantine";
+    if (!chrome.runtime.getManifest().permissions.includes("declarativeNetRequestFeedback")) {
+      $("build-command").previousElementSibling.hidden = $("build-command").hidden = true;
+    }
     $("command").textContent = ".\\silkguard-scanner.exe " + options;
     $("build-command").textContent = "cargo run --release --locked --manifest-path native/Cargo.toml -- " + options;
   }
@@ -95,8 +98,50 @@ async function main() {
     addRow(siteName, "bdi", siteName.title).dir = "ltr";
   }
   showHost(/^https?:/.test(active?.url) ? new URL(active.url).hostname : "");
-  if (state.scanner) $("setup").querySelector("summary").textContent = "Проверка содержимого загрузок включена";
-  $("native-status").hidden = state.scanner;
+  const outcomes = {
+    scanning: "Файл уже скачан. Идёт проверка, пока не открывайте его.",
+    clean: "Проверка завершена. Антивирус угроз не обнаружил.",
+    infected: "Обнаружена угроза. Не открывайте файл.",
+    quarantined: "Файл перемещён в карантин.",
+    rejected: "Файл не проверен. Проверьте папку и размер файла.",
+    error: "Не удалось проверить файл. Проверьте его антивирусом.",
+  };
+  let check, expiry;
+  function showDownload() {
+    const enabled = state.enabled && state.shields.downloads;
+    $("setup").querySelector("summary").textContent = state.scanner ? "Настройки локального модуля" : "Как подключить антивирус Windows";
+    $("native-status").hidden = state.scanner;
+    $("file-mode").textContent = !enabled ? "Проверка загрузок выключена." : !state.scanner ?
+      "Проверяем адрес, имя и тип файла. Проверка содержимого выключена." :
+      "Антивирус проверяет новые файлы до 64 МиБ после скачивания. Chrome позволяет открыть файл до результата.";
+    const el = $("file-result");
+    clearTimeout(expiry);
+    el.hidden = !check || !hasChrome || !!active?.incognito;
+    if (el.hidden) return;
+    const wait = check.at + 120000 - Date.now();
+    const status = check.status === "scanning" && wait <= 0 ? "error" : check.status;
+    if (status === "scanning") expiry = setTimeout(showDownload, wait);
+    el.dataset.status = status;
+    const record = check;
+    const message = " · " + fmtWhen(check.at) + " · " + outcomes[status];
+    el.textContent = "Загрузка №" + check.id + message;
+    chrome.downloads.search({ id: record.id }).then(([item]) => {
+      if (record !== check || !item?.filename || item.incognito || el.dataset.status !== status) return;
+      const name = item.filename.split(/[\\/]/).pop().replace(/\p{Cf}/gu, "");
+      el.textContent = "";
+      addRow(el, "bdi", name);
+      el.append(message);
+    }).catch(() => {});
+  }
+  if (hasChrome) {
+    chrome.storage.onChanged.addListener((changes, area) => {
+      if (area === "session" && changes.downloadCheck) check = changes.downloadCheck.newValue;
+      else if (area === "local" && changes.scanner) state.scanner = changes.scanner.newValue;
+      else return;
+      showDownload();
+    });
+    check = (await chrome.storage.session.get("downloadCheck")).downloadCheck;
+  }
 
   /* hero: Camel Caravan Dusk, sized so its 192 square cells fill the stage width */
   const art = $("art");
@@ -120,6 +165,7 @@ async function main() {
     return "";
   }
   const updateStatus = () => {
+    showDownload();
     const all = shieldsOn() === SHIELDS.length && !feedWarning();
     status.classList.toggle("off", !state.enabled);
     status.classList.toggle("warn", state.enabled && !all);
@@ -155,6 +201,7 @@ async function main() {
     details.replaceChildren();
     panel.append(details);
     addRow(details, "summary", "Подробности проверки");
+    addRow(details, "p", "Ручная проверка учитывает адреса, имена и прошлые результаты. Содержимое файлов повторно не проверяется.");
     if (!result.downloads && !result.pages) addRow(details, "p", counts);
     if (!site.unavailable) {
       addRow(details, "p", "Документов " + site.documents + " · Скриптов " + site.scripts +
@@ -164,7 +211,7 @@ async function main() {
       addRow(details, "p", "Встроенных скриптов " + site.inline + " · Обработчиков " + site.handlers);
       addRow(details, "p", "Фреймов " + site.frames + " · Открытых Shadow DOM " + site.shadowRoots);
       addRow(details, "p", site.rust ? "Rust · Проверено байт кода " + fmtInt(site.bytes) :
-        "Модуль Rust недоступен, выполнена базовая проверка.");
+        site.limited ? "Глубокая проверка кода недоступна." : "Доступного кода для анализа нет.");
     }
     if (site.limited) addRow(details, "p", "Часть документов или кода недоступна для анализа.");
     if (result.incomplete) addRow(details, "p", "Проверьте базы, разрешения и состояние локального модуля.");

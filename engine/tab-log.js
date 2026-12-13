@@ -1,4 +1,3 @@
-import metrics from "./metrics.wasm.js";
 import { categories, ruleCategory } from "./stats.js";
 
 export const tabLogKey = id => "site:" + id;
@@ -24,22 +23,13 @@ export function asBlock(rule, request, at) {
 // must never be shown as actions taken by Silkguard.
 export function mergeBlocks(previous, batch) {
   const events = [...(previous?.rows || [])].reverse().concat(batch);
-  const hosts = new Map(), types = new Map();
-  function intern(map, key) {
-    if (!map.has(key)) map.set(key, map.size);
-    return map.get(key);
+  const unique = new Map();
+  for (const item of events) {
+    const key = [item.host, item.kind, item.resource].join("\0");
+    unique.delete(key);
+    unique.set(key, item);
   }
-  metrics.reset_rows();
-  events.forEach(({ host, resource, kind }, i) => {
-    metrics.add_row(intern(hosts, host), kind, intern(types, resource), i);
-  });
-  const n = metrics.row_count();
-  const packed = new Uint32Array(metrics.memory.buffer, metrics.sorted_rows(), n * 4);
-  const rows = [];
-  for (let i = 0; i < n; i++) {
-    rows.push(events[packed[4*i + 3]]);
-  }
-  return { rows, truncated: previous?.truncated || !!metrics.truncated() };
+  return { rows: [...unique.values()].slice(-80).reverse(), truncated: !!previous?.truncated || unique.size > 80 };
 }
 
 export function listenForTabBlocks(schedule, report, recordForm) {
@@ -81,10 +71,14 @@ export function listenForTabBlocks(schedule, report, recordForm) {
   chrome.tabs.onUpdated.addListener((id, change) => {
     if (change.status === "loading") return reset(id);
   });
-  chrome.declarativeNetRequest.onRuleMatchedDebug?.addListener(({ request, rule }) => {
-    const item = asBlock(rule, request, Date.now());
-    if (item) append(request.tabId, item);
-  });
+  // Optional unpacked-build enrichment. The popup queries activeTab independently.
+  const permissions = chrome.runtime.getManifest?.().permissions;
+  if (!permissions || permissions.includes("declarativeNetRequestFeedback")) {
+    chrome.declarativeNetRequest.onRuleMatchedDebug?.addListener(({ request, rule }) => {
+      const item = asBlock(rule, request, Date.now());
+      if (item) append(request.tabId, item);
+    });
+  }
   chrome.runtime.onMessage.addListener((message, sender) => {
     if (message?.type !== "blockedForm" || sender.id !== chrome.runtime.id ||
         !sender.tab || sender.tab.incognito || !/^https?:/.test(sender.url || "")) return;

@@ -111,3 +111,34 @@ pub fn amsi(data: &[u8], name: &OsStr) -> io::Result<Status> {
     }
     result
 }
+
+// Rename the exact open object. The zeroed flags forbid replacing a destination.
+pub fn move_handle(file: &File, target: &Path) -> io::Result<()> {
+    use windows_sys::Win32::Storage::FileSystem::{
+        FileRenameInfo, SetFileInformationByHandle, FILE_RENAME_INFO,
+    };
+    let name = wide(target.as_os_str());
+    let size = std::mem::size_of::<FILE_RENAME_INFO>() + name.len() * 2;
+    let mut storage = vec![0usize; size.div_ceil(std::mem::size_of::<usize>())];
+    let info = storage.as_mut_ptr().cast::<FILE_RENAME_INFO>();
+    // Pointer-aligned backing storage includes the variable-length UTF-16 tail.
+    // FileNameLength excludes the terminator. All buffers outlive the system call.
+    unsafe {
+        (*info).FileNameLength = ((name.len() - 1) * 2) as u32;
+        ptr::copy_nonoverlapping(
+            name.as_ptr(),
+            ptr::addr_of_mut!((*info).FileName).cast::<u16>(),
+            name.len(),
+        );
+        if SetFileInformationByHandle(
+            file.as_raw_handle(),
+            FileRenameInfo,
+            info.cast(),
+            size as u32,
+        ) == 0
+        {
+            return Err(io::Error::last_os_error());
+        }
+    }
+    Ok(())
+}

@@ -58,6 +58,11 @@ def run():
             z.writestr("file.txt", marker)
         assert scan(archive) == "infected"
         assert flagged.read_bytes() == marker
+        config["quarantine"] = True
+        (root / "config.json").write_text(json.dumps(config), encoding="utf-8")
+        assert scan(flagged) == "quarantined"
+        assert not flagged.exists()
+        assert next((root / "quarantine").glob("*.blocked")).read_bytes() == marker
         print("Native messaging, scope checks and ClamAV file and archive tests passed")
 
 

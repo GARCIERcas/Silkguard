@@ -7,16 +7,9 @@ import { downloadRisk } from "../engine/signatures.js";
 
 const read = file => readFileSync(new URL("../engine/" + file + ".js", import.meta.url), "utf8").replaceAll("\r", "");
 
-function classifier(allowWasm) {
-  const scope = { atob, TextEncoder };
-  if (!allowWasm) scope.WebAssembly = undefined;
-  runInNewContext(read("classifier.wasm"), scope);
-  assert.equal(!!scope.silkguardCode.wasm, allowWasm);
-  return scope.silkguardCode;
-}
-
-test("isolated WASM and CSP fallback agree on combined signals and benign fragments", () => {
-  const rust = classifier(true), fallback = classifier(false);
+test("shared page classifier works without WebAssembly", () => {
+  const scope = { WebAssembly: undefined };
+  runInNewContext(read("classifier"), scope);
   for (const [text, verdict] of [
     ["if(false) CoinHive.Anonymous('fixture').start()", "mining"],
     ["CoinImp . Client ( ).start ( )", "mining"],
@@ -29,18 +22,8 @@ test("isolated WASM and CSP fallback agree on combined signals and benign fragme
     ["app.start()", ""], ["window.fetch()", ""], ["fooCoinHive.Client().start()", ""],
     ["password.value fetch( ) example.test", ""], ["eval(atobx())", ""],
   ]) {
-    assert.equal(rust.classify(text), verdict, text);
-    assert.equal(fallback.classify(text), verdict, text);
+    assert.equal(scope.silkguardCode.classify(text), verdict, text);
   }
-  assert.equal(rust.wasm.classify(rust.wasm.capacity() + 1), 0);
-  assert.equal(rust.analyze("вы — человек", "challenge"), 1);
-  assert.equal(rust.analyze("verify that you are a human", "challenge"), 1);
-  assert.equal(rust.analyze("verify you're human", "challenge"), 1);
-  assert.equal(rust.analyze("verify you human", "challenge"), 0);
-  assert.equal(rust.analyze("ordinary page", "challenge"), 0);
-  assert.equal(rust.wasm.form(true, false, true, false, false, true, false), 8);
-  assert.equal(rust.wasm.form(false, true, true, false, true, true, true), 6);
-  assert.equal(rust.wasm.form_risks(false, false, true), 3);
 });
 
 test("MAIN uses the shared classifier without exposing a global, even under restrictive CSP", () => {
@@ -49,7 +32,7 @@ test("MAIN uses the shared classifier without exposing a global, even under rest
     class HTMLScriptElement {}
     const scope = { HTMLScriptElement, Node, Element: class {}, TextEncoder, atob };
     if (!allow) scope.WebAssembly = undefined;
-    runInNewContext(read("code.wasm"), scope);
+    runInNewContext(read("insert"), scope);
     assert.equal(scope.silkguardCode, undefined);
     const script = Object.assign(new HTMLScriptElement(), { type: "", textContent: "CoinImp.Client().start()" });
     new Node().appendChild(script);
@@ -88,4 +71,39 @@ test("executable MIME concealed as a document is blocked without flagging ordina
   assert.equal(downloadRisk({ filename: "tool.exe", mime }, hosts), "");
   assert.equal(downloadRisk({ filename: "report.pdf", mime: "application/octet-stream" }, hosts), "");
   assert.ok(downloadRisk({ filename: "temporary", url: "https://example.test/fixture.pdf.url" }, hosts));
+});
+
+test("deep analyzer is lazy and reused across injections in the same document", async () => {
+  class Element {
+    get shadowRoot() { return null; }
+    getAttributeNames() { return []; }
+  }
+  class HTMLScriptElement extends Element {}
+  let node;
+  const window = {};
+  window.top = window;
+  const scope = {
+    window, atob, TextEncoder, Element, HTMLScriptElement, NodeFilter: { SHOW_ELEMENT: 1 },
+    document: { createTreeWalker() {
+      let next = node;
+      return { nextNode() { const n = next; next = null; return n; } };
+    } },
+  };
+  const inject = () => {
+    runInNewContext(read("classifier"), scope);
+    runInNewContext(read("site"), scope);
+    return scope.silkguardSite;
+  };
+  const bytes = readFileSync(new URL("../engine/deep.wasm", import.meta.url)).toString("base64");
+  assert.equal((await inject().inspect(bytes)).rust, false);
+  assert.equal(scope.silkguardCode.deep, undefined);
+  node = Object.assign(new HTMLScriptElement(), { type: "", textContent: "stratum WebAssembly" });
+  assert.ok((await inject().inspect(bytes)).risks.includes("mining"));
+  const instance = scope.silkguardCode.deep;
+  assert.ok(instance);
+  node.textContent = "ordinary";
+  const report = await inject().inspect("");
+  assert.equal(report.rust, true);
+  assert.equal(report.risks.length, 0);
+  assert.equal(instance, scope.silkguardCode.deep);
 });

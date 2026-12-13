@@ -1,23 +1,27 @@
-import metrics from "./metrics.wasm.js";
-
-const names = new Uint8Array(metrics.memory.buffer, metrics.category_names());
-export const categories = new TextDecoder().decode(names.subarray(0, names.indexOf(0))).split(",");
-export function ruleCategory(rule) {
-  return metrics.rule_kind(rule?.ruleId || 0, rule?.rulesetId === "ads");
-}
+export const categories = ["other", "ads", "tracking", "phishing", "web", "form", "mining"];
 
 export function category(rule) {
-  return categories[ruleCategory(rule)];
+  const id = rule?.ruleId;
+  if (rule?.rulesetId === "ads") return "ads";
+  if (id === 50) return "mining";
+  if (id >= 90 && id < 100) return "phishing";
+  if (id >= 100 && id < 1000) return "web";
+  if (id >= 1 && id <= 4) return "tracking";
+  return ["other", "phishing", "ads", "tracking", "ads", "web", "ads", "tracking", "ads"]
+    [Math.floor(id / 1000)] || "other";
+}
+
+export function ruleCategory(rule) {
+  return categories.indexOf(category(rule));
 }
 
 export function networkSummary(matches, cursor) {
-  metrics.reset_summary();
+  const latest = new Map();
   for (const { rule, timeStamp } of matches) {
-    metrics.observe(rule.ruleId, rule.rulesetId === "ads", timeStamp, cursor);
+    const type = category(rule);
+    if ((type === "ads" || type === "tracking") && timeStamp > (latest.get(type) ?? cursor)) {
+      latest.set(type, timeStamp);
+    }
   }
-  const groups = [];
-  for (let i = 0; metrics.summary_kind(i); i++) {
-    groups.push({ type: categories[metrics.summary_kind(i)], at: metrics.summary_time(i) });
-  }
-  return groups;
+  return Array.from(latest, ([type, at]) => ({ type, at }));
 }

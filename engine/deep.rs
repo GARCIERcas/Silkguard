@@ -24,12 +24,13 @@ const WALLET: u32 = 32;
 #[derive(Default)]
 struct Signals {
     decode: bool, execute: bool, miner: bool, start: bool, pool: bool, wasm: bool,
-    secret: bool, value: bool, transmit: bool, webhook: bool, clipboard: bool,
+    extended_form: bool, secret: bool, value: bool, transmit: bool, webhook: bool, clipboard: bool,
     command: bool, challenge: bool, keys: bool, listener: bool, wallet: bool,
 }
 
 impl Signals {
     fn observe(&mut self, word: &[u8]) {
+        self.extended_form |= matches!(word, b"passwd" | b"cvv" | b"formdata");
         match word {
             b"atob" | b"fromcharcode" | b"unescape" => self.decode = true,
             b"eval" => self.execute = true,
@@ -50,13 +51,13 @@ impl Signals {
         }
     }
 
-    fn verdict(&self) -> u32 {
+    fn verdict(&self, decoded: bool) -> u32 {
         let mut flags = 0;
         if self.decode && self.execute { flags |= ENCODED; }
-        if (self.miner && self.start) || (self.pool && self.wasm) { flags |= MINING; }
-        if self.command && self.clipboard && self.challenge { flags |= CLIPBOARD; }
+        if (decoded && self.miner && self.start) || (self.pool && self.wasm) { flags |= MINING; }
+        if decoded && self.command && self.clipboard && self.challenge { flags |= CLIPBOARD; }
         if self.transmit && self.webhook {
-            if self.secret && self.value { flags |= CAPTURE; }
+            if self.secret && self.value && (decoded || self.extended_form) { flags |= CAPTURE; }
             if self.keys && self.listener { flags |= KEY_CAPTURE; }
             if self.wallet && self.value { flags |= WALLET; }
         }
@@ -120,7 +121,9 @@ fn analyze(code: &[u8], decode: bool) -> u32 {
             if n > 0 { flags |= analyze(&decoded[..n], false); }
         }
     }
-    flags | signals.verdict()
+    // Direct provider calls and clipboard commands belong to classifier.js.
+    // Deep scanning adds decoded payloads and signals absent from the fast checks.
+    flags | signals.verdict(!decode)
 }
 
 #[no_mangle]

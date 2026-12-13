@@ -1,8 +1,8 @@
+(() => {
 // Shared by the isolated scanner and the page-world guard.
-// Page CSP may forbid WebAssembly. Retain the same decisions in that case.
-function createClassifier(wasm) {
+function createClassifier() {
   const scriptType = /^(?:module|(?:text|application)\/(?:java|ecma)script(?:\s*;.*)?)?$/i;
-  function fallback(text) {
+  function classify(text) {
     // Require combinations, not single occurrences of eval, clipboard or password.
     if (/\b(?:coinhive|cryptoloot|coinimp)\s*\.\s*(?:anonymous|user|client)\s*\(/i.test(text) &&
         /\.start\s*\(/i.test(text)) return "mining";
@@ -15,16 +15,7 @@ function createClassifier(wasm) {
     if (/\beval\s*\(\s*(?:window\.)?atob\s*\(/.test(text)) return "encoded";
     return "";
   }
-  const names = ["", "mining", "clickfix", "capture", "encoded"];
-  const encoder = wasm && new TextEncoder();
-  const buffer = wasm && new Uint8Array(wasm.memory.buffer, wasm.input(), wasm.capacity());
-  function analyze(text, method) {
-    if (!wasm) return;
-    const { read, written } = encoder.encodeInto(text, buffer);
-    if (read === text.length) return wasm[method](written);
-  }
-  function classify(text) {
-    return names[analyze(text, "classify")] ?? fallback(text);
-  }
-  return { classify, scriptType, wasm, analyze };
+  return { classify, scriptType };
 }
+  globalThis.silkguardCode ??= createClassifier();
+})();

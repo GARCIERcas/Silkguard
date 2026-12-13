@@ -134,8 +134,12 @@ export async function scanCompleted(id) {
   if (!config.scanner || !enabled(config, "downloads")) return;
   const [item] = await chrome.downloads.search({ id });
   if (item?.state !== "complete" || !item.exists || !item.filename || item.incognito) return;
+  // Session only. Never persist a path or filename.
+  const publish = status => chrome.storage.session.set({ downloadCheck: { id, status, at: Date.now() } }).catch(console.error);
+  await publish("scanning");
   const result = await chrome.runtime.sendNativeMessage(host, { op: "scan", path: item.filename })
     .catch(() => ({ status: "error" }));
+  await publish(["clean", "infected", "quarantined", "rejected"].includes(result?.status) ? result.status : "error");
   // Serialized by the worker. Store no filenames or paths. Chrome IDs alone
   // are insufficient to match a record restored from another download history.
   const { fileVerdicts = [] } = await db.get("fileVerdicts");

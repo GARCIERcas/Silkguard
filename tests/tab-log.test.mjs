@@ -17,7 +17,7 @@ test("only blocking rules are attributed and paths never reach session records",
   assert.equal(categories[asBlock({ rulesetId: "ads", ruleId: 1 }, request, 10).kind], "ads");
 });
 
-test("C++ groups by hostname, resource type and category, newest first", () => {
+test("Journal groups by hostname, resource type and category, newest first", () => {
   const item = asBlock(rule, request, 1);
   const a = mergeBlocks(null, [item, { ...item, at: 2, resource: "image" }]);
   const b = mergeBlocks(a, [{ ...item, kind: 1, at: 3 }, { ...item, at: 4 }]);
@@ -95,4 +95,24 @@ test("Rust domain indexes keep exact and suffix lookups separate across feed upd
   assert.ok(!old.matches("notbad.test") && !old.matches("bad.test.example") && !old.matches("ad.test"));
   assert.ok(!updated.matches("bad.test") && updated.matches("new.test"));
   assert.throws(() => indexFeeds({ tif: "bad..test" }));
+});
+
+test("release summary uses activeTab, current document and known rules only", async t => {
+  const { summary } = await import("../src/site-log.js");
+  globalThis.chrome = {
+    scripting: { executeScript: async () => [{ result: 100 }] },
+    declarativeNetRequest: {
+      async getMatchedRules(filter) {
+        assert.deepEqual(filter, { tabId: 7, minTimeStamp: 100 });
+        const hit = { tabId: 7, timeStamp: 101, rule };
+        return { rulesMatchedInfo: [hit, hit, { ...hit, tabId: 3, rule: { ...rule, ruleId: 50 } },
+          { ...hit, timeStamp: 90, rule: { ...rule, ruleId: 90 } },
+          { ...hit, rule: { rulesetId: "_session", ruleId: 1 } }] };
+      },
+    },
+  };
+  t.after(() => { delete globalThis.chrome; });
+  assert.deepEqual(await summary(7), [{ kind: 2, host: "", resource: "" }]);
+  chrome.declarativeNetRequest.getMatchedRules = async () => { throw Error("quota"); };
+  await assert.rejects(summary(7), /quota/);
 });

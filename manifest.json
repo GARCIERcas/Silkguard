@@ -26,7 +26,7 @@
   },
   "permissions": [
     "storage", "declarativeNetRequest", "declarativeNetRequestFeedback",
-    "downloads", "tabs", "alarms", "scripting", "contextMenus", "notifications", "webRequest"
+    "downloads", "activeTab", "tabs", "alarms", "scripting", "contextMenus", "notifications", "webRequest"
   ],
   "optional_permissions": ["privacy", "nativeMessaging"],
   "content_security_policy": {

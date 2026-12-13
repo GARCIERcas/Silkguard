@@ -106,7 +106,7 @@ test("worker lifecycle, refresh recovery, scan, download cancellation and power 
   assert.deepEqual(registered[1].css, ["engine/cosmetic.css"]);
   assert.equal(registered[0].world, "MAIN");
   assert.equal(registered[0].runAt, "document_start");
-  assert.deepEqual(registered[0].js, ["engine/privacy.wasm.js"]);
+  assert.deepEqual(registered[0].js, ["engine/privacy.js"]);
   assert.equal(ads, true);
   assert.deepEqual(rules.map(r => r.id), [1, 2, 3, 4, 50, 90, 91, 92, 93, 100, 1000, 2000, 3000, 4000, 5000]);
   const { data: result } = await send("scan");
@@ -122,7 +122,7 @@ test("worker lifecycle, refresh recovery, scan, download cancellation and power 
   rules.find(r => r.id === 91).condition.requestDomains.pop();
   rules.find(r => r.id === 1000).condition.excludedRequestDomains = ["phish3.test"];
   assert.equal((await send("scan")).data.repaired, true);
-  assert.deepEqual(registered[2].js, ["engine/classifier.wasm.js", "engine/forms.js", "engine/verification.js"]);
+  assert.deepEqual(registered[2].js, ["engine/forms.js", "engine/verification.js"]);
   assert.equal((await send("scan")).data.repaired, false);
   assert.equal(writes, before + 1);
   rules = rules.filter(rule => rule.id !== 90);
@@ -214,10 +214,10 @@ test("worker lifecycle, refresh recovery, scan, download cancellation and power 
 
 test("independent RTC control, strict session policy and native scan opt-in", async t => {
   const config = { enabled: true };
-  const notices = [], requests = [];
+  const notices = [], requests = [], states = [];
   let rules = [], level = "controllable_by_this_extension", rtc = "default";
   globalThis.chrome = {
-    storage: { local: { get: async () => config, set: async patch => Object.assign(config, patch) } },
+    storage: { session: { set: async ({ downloadCheck }) => states.push(downloadCheck.status) }, local: { get: async () => config, set: async patch => Object.assign(config, patch) } },
     permissions: { request: async () => true },
     privacy: { services: { safeBrowsingEnabled: { get: async () => ({ value: true }) } }, network: { webRTCIPHandlingPolicy: {
       get: async () => ({ value: rtc, levelOfControl: level }),
@@ -259,6 +259,7 @@ test("independent RTC control, strict session policy and native scan opt-in", as
   assert.deepEqual(requests, [{ op: "scan", path: "/downloads/doc.pdf" }]);
   assert.match(notices.at(-1).message, /doc.pdf/);
   assert.equal(config.fileVerdicts[0].status, "infected");
+  assert.deepEqual(states, ["scanning", "infected"]);
   assert.ok(!JSON.stringify(config.fileVerdicts).includes("doc.pdf"));
   config.enabled = false;
   await controls.scanCompleted(5);

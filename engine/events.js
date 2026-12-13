@@ -1,4 +1,3 @@
-import { filters, scratch } from "./worker-wasm.js";
 import { enabled, listedHost, miners } from "./signatures.js";
 import { impersonatesLogin } from "./impersonation.js";
 export { networkSummary } from "./stats.js";
@@ -24,14 +23,8 @@ export function inspectSources(report, index) {
 }
 
 export function journal(current, events, now = Date.now()) {
-  const items = [...events, ...current];
-  const buffer = scratch();
-  const times = new DataView(buffer.buffer, buffer.byteOffset, buffer.length);
-  items.forEach((item, i) => times.setFloat64(i * 8, item.at, true));
-  const count = filters.journal(items.length, now);
-  const out = scratch();
-  const ids = new DataView(out.buffer, out.byteOffset, count * 4);
-  return Array.from({ length: count }, (_, i) => items[ids.getUint32(i * 4, true)]);
+  return [...events, ...current].filter(item => Number.isFinite(item.at) && item.at >= now - 7 * 86400000)
+    .sort((a, b) => b.at - a.at).slice(0, 100);
 }
 
 export function listenForRisks(settings, getIndex, log, report) {

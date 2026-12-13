@@ -50,7 +50,7 @@ async function hosts() {
 const privacyScript = {
   id: "silkguard-privacy",
   matches: ["https://*/*", "http://*/*"],
-  js: ["engine/privacy.wasm.js"],
+  js: ["engine/privacy.js"],
   world: "MAIN",
   runAt: "document_start",
   allFrames: true,
@@ -70,10 +70,10 @@ const cosmeticScript = {
 async function syncScripts(config) {
   const scripts = [[privacyScript, "tracking"], [cosmeticScript, "ads"],
     [{ ...privacyScript, id: "silkguard-forms", world: "ISOLATED",
-      js: ["engine/classifier.wasm.js", "engine/forms.js", "engine/verification.js"] }, "phishing"],
+      js: ["engine/forms.js", "engine/verification.js"] }, "phishing"],
     [{ ...privacyScript, id: "silkguard-code", world: "ISOLATED",
-      js: ["engine/classifier.wasm.js", "engine/watch.js"], allFrames: false }, "web"],
-    [{ ...privacyScript, id: "silkguard-insert", js: ["engine/code.wasm.js"] }, "web"]];
+      js: ["engine/classifier.js", "engine/watch.js"], allFrames: false }, "web"],
+    [{ ...privacyScript, id: "silkguard-insert", js: ["engine/insert.js"] }, "web"]];
   const registered = await chrome.scripting.getRegisteredContentScripts();
   const add = [], remove = [], update = [];
   for (const [script, shield] of scripts) {
@@ -251,6 +251,7 @@ function refreshJournal() {
     let matches = [];
     // The general journal receives ad and tracker categories without browsing URLs.
     try {
+      if (chrome.runtime.getManifest && !chrome.runtime.getManifest().permissions?.includes("declarativeNetRequestFeedback")) return blocks;
       const result = await dnr.getMatchedRules({ minTimeStamp: journalCursor });
       matches = result.rulesMatchedInfo.filter(m => m.rule.rulesetId !== dnr.SESSION_RULESET_ID);
     } catch (error) { report(error); }

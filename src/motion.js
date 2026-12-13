@@ -1,13 +1,10 @@
 // Spring runtime ported from the designbookmark.com/motion stage host.
 // A spring is { x, v, t, k, c }: position, velocity, target, stiffness, damping.
-// Every registered part gets four physics substeps per frame, then one render.
+export const reducedMotion = matchMedia("(prefers-reduced-motion: reduce)");
 
-export const reducedMotion = matchMedia("(prefers-reduced-motion: reduce)").matches;
+export const S = (x, k = 400, c = 30) => ({ x, v: 0, t: x, k, c });
 
-// With reduced motion every spring is critically damped: it still moves, but never overshoots.
-export const S = (x, k = 400, c = 30) => ({ x, v: 0, t: x, k, c: reducedMotion ? 2 * Math.sqrt(k) : c });
-
-export const step = (s, dt) => {
+const step = (s, dt) => {
   const a = -s.k * (s.x - s.t) - s.c * s.v;
   s.v += a * dt;
   s.x += s.v * dt;
@@ -15,33 +12,30 @@ export const step = (s, dt) => {
 
 export const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 
-const timers = [];
-const parts = [];
-
-/** Run fn after `t` seconds of animation time. */
-export const after = (t, fn) => {
-  const o = { t, fn };
-  timers.push(o);
-  return o;
-};
-
-export const cancel = (o) => {
-  const i = timers.indexOf(o);
-  if (i > -1) timers.splice(i, 1);
-};
-
-/** part: { frame(dt), render() } */
-export const register = (part) => parts.push(part);
-
-let last = performance.now();
-function loop(now) {
-  const dt = Math.min((now - last) / 1000, 1 / 30);
-  last = now;
-  for (let i = timers.length - 1; i >= 0; i--) {
-    if ((timers[i].t -= dt) <= 0) timers.splice(i, 1)[0].fn();
+// Call after changing a target. Each component sleeps once its springs settle.
+export function animate(springs, render) {
+  let pending = false, last;
+  function frame(now) {
+    const dt = clamp((now - last) / 1000, 0, 1 / 30);
+    last = now;
+    pending = false;
+    for (const s of springs) {
+      for (let i = 0; i < 4; i++) step(s, dt / 4);
+      if (reducedMotion.matches || (Math.abs(s.x - s.t) < 0.0001 && Math.abs(s.v) < 0.001)) {
+        s.x = s.t;
+        s.v = 0;
+      } else {
+        pending = true;
+      }
+    }
+    render();
+    if (pending) requestAnimationFrame(frame);
   }
-  for (let n = 0; n < 4; n++) for (const p of parts) p.frame(dt / 4);
-  for (const p of parts) p.render();
-  requestAnimationFrame(loop);
+  render();
+  return () => {
+    if (pending) return;
+    pending = true;
+    last = performance.now();
+    requestAnimationFrame(frame);
+  };
 }
-requestAnimationFrame(loop);

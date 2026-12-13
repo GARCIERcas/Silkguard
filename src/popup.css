@@ -35,7 +35,6 @@ body{
 }
 button{font:inherit;color:inherit;background:none;border:0;cursor:pointer}
 button:disabled,.ts-row:has(:disabled){cursor:not-allowed}
-button[aria-busy=true]{cursor:progress}
 :focus-visible{outline:2px solid #589dea;outline-offset:2px}
 .icon{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round;flex:none}
 .sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)}
@@ -77,7 +76,7 @@ body.off .badge-dot{background:var(--red)}
 
 /* Segmented control */
 #nav{padding:0 var(--gutter)}
-.sg-seg{position:relative;display:flex;padding:4px;border-radius:16px;background:var(--surface)}
+.sg-seg{position:relative;display:flex;padding:4px;border-radius:16px;background:var(--surface);overflow:clip}
 .sg-seg button{position:relative;z-index:1;flex:1;min-width:0;height:38px;border-radius:12px;font-size:14px;font-weight:520;color:var(--muted);transition:color .25s}
 .sg-seg button[aria-selected="true"]{color:var(--on-inverse)}
 .sg-seg button[aria-selected="false"]:hover{color:var(--text)}
@@ -114,8 +113,8 @@ body.off .badge-dot{background:var(--red)}
   background:var(--inverse);color:var(--on-inverse);overflow:hidden;
   font-size:15px;font-weight:600;letter-spacing:-.01em;
 }
-.ls:enabled:hover{filter:brightness(.92)}
-.ls-txt,.ls-done{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;gap:8px;white-space:nowrap;will-change:transform,opacity}
+.ls:enabled:not([aria-disabled]):hover{filter:brightness(.92)}
+.ls-txt,.ls-done{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;gap:8px;white-space:nowrap}
 .ls-done{color:var(--on-green);opacity:0}
 .ls-done b{font-weight:inherit}
 .ls-done svg{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:2.6;stroke-linecap:round;stroke-linejoin:round}
@@ -125,6 +124,16 @@ body.off .badge-dot{background:var(--red)}
   -webkit-mask:radial-gradient(circle closest-side,transparent 68%,#000 72%);mask:radial-gradient(circle closest-side,transparent 68%,#000 72%);
   opacity:0;will-change:transform,opacity;
 }
+.ls[aria-disabled]{cursor:default}
+.ls[aria-busy]{cursor:progress}
+.ls[aria-disabled] .ls-txt{opacity:0}
+.ls[aria-busy] .ls-spin{opacity:1;animation:spin .72s linear infinite}
+.ls[aria-disabled]:not([aria-busy]){background:var(--green)}
+.ls[aria-disabled]:not([aria-busy]) .ls-done{opacity:1;animation:appear .24s ease-out}
+.ls[aria-disabled]:not([aria-busy]) .ls-done path{stroke-dasharray:22;animation:check .35s ease-out}
+@keyframes spin{to{transform:rotate(1turn)}}
+@keyframes appear{from{opacity:0;transform:translateY(12px)}}
+@keyframes check{from{stroke-dashoffset:22}}
 body.off .ts,body.off .sp{opacity:.55}
 .demo-note{text-align:center;color:var(--muted);font-size:12px;margin:6px 0 8px;line-height:18px}
 #site-empty,#shield-count,.note{color:var(--muted);font-size:13px;line-height:1.55;margin-top:4px}
@@ -156,6 +165,10 @@ body.off .ts,body.off .sp{opacity:.55}
   .ts-row>.icon{display:none}
   #settings-link,#site-link{font-size:12px;padding:0 8px}
   .sp-names,.sp-track{margin-inline:25px}
+}
+@media(min-width:240px) and (max-width:299px){
+  .brand{left:10px;font-size:13px}
+  .sg-seg button{flex:1 0 auto;padding-inline:4px}
 }
 @media(prefers-reduced-motion:reduce){
   *{transition:none!important;animation:none!important}

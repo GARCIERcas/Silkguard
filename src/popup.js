@@ -1,6 +1,7 @@
 import { play } from "../vendor/ascii-magic/runtime/player.js";
 import * as caravan from "../vendor/ascii-magic/pieces/camel-caravan-dusk.js";
 import { segmented, stepProgress, toggleList, powerButton } from "./components.js";
+import { reducedMotion } from "./motion.js";
 
 const SHIELDS = [
   { key: "ads", name: "Блокировка рекламы", desc: "Баннеры и рекламные скрипты",
@@ -21,7 +22,6 @@ function fit() {
 }
 fit();
 window.addEventListener("resize", fit);
-play(art, caravan);
 
 const key = "silkguard-ui";
 let saved;
@@ -30,6 +30,30 @@ const state = {
   enabled: saved?.enabled !== false,
   shields: Object.fromEntries(SHIELDS.map(({ key }) => [key, saved?.shields?.[key] !== false])),
 };
+
+// Keep the last frame visible while the popup is idle, hidden or switched off.
+let stopArt, idleTimer, artTime = 0;
+function pauseArt() {
+  clearTimeout(idleTimer);
+  stopArt?.();
+  stopArt = null;
+}
+function resumeArt() {
+  if (!state.enabled || document.hidden || reducedMotion.matches) {
+    pauseArt();
+    return;
+  }
+  stopArt ??= play(art, caravan, { t0: artTime, onFrame: (_, t) => { artTime = t; } });
+  clearTimeout(idleTimer);
+  idleTimer = setTimeout(pauseArt, 8000);
+}
+resumeArt();
+if (!stopArt) play(art, caravan, { still: true });
+for (const event of ["pointermove", "pointerdown", "keydown", "wheel", "visibilitychange"]) {
+  document.addEventListener(event, resumeArt, { passive: true });
+}
+reducedMotion.addEventListener("change", resumeArt);
+
 const count = () => SHIELDS.filter(item => state.shields[item.key]).length;
 const nav = segmented($("nav"), {
   tabs: ["Обзор", "Блокировки", "Щиты"],
@@ -54,7 +78,7 @@ function render() {
   try { localStorage.setItem(key, JSON.stringify(state)); } catch {}
 }
 
-stepProgress($("progress"), {
+const progress = stepProgress($("progress"), {
   steps: ["Код", "Загрузки", "Правила", "Готово"],
   idleLabel: "Демо проверки",
   doneLabel: "Демо завершено",
@@ -65,6 +89,11 @@ toggleList($("shields"), {
 });
 powerButton($("power"), {
   on: state.enabled,
-  onChange(on) { state.enabled = on; render(); },
+  onChange(on) {
+    state.enabled = on;
+    if (!on) progress.reset();
+    resumeArt();
+    render();
+  },
 });
 render();
